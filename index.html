@@ -69,6 +69,13 @@ body.icons.iconly .tb[data-ic]{min-width:40px}
 #inkBanner.on{display:flex}
 #moveBanner{display:none;position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:6;background:#14532df0;border:1px solid #4ade80;border-radius:8px;padding:6px 10px;gap:10px;align-items:center;font-size:13px;color:#fff}
 #moveBanner.on{display:flex}
+#northArr{position:absolute;right:10px;top:10px;width:46px;height:46px;border-radius:50%;background:#111827d9;border:1px solid #475569;z-index:5;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#northArr svg{width:40px;height:40px;transition:transform .2s}
+#bgBanner{display:none;position:absolute;left:50%;bottom:44px;transform:translateX(-50%);z-index:7;background:#0c4a6ef0;border:1px solid #38bdf8;border-radius:8px;padding:6px 8px;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;color:#fff;max-width:96%}
+#bgBanner.on{display:flex}
+#bgBanner button{background:#334155;color:#fff;border:1px solid #64748b;border-radius:6px;padding:5px 8px;min-width:36px}
+#bgBanner button.pri{background:#2563eb;border-color:#93c5fd}
+#bgBanner input[type=range]{width:90px}
 #moveBanner button{background:#16a34a;color:#fff;border:1px solid #86efac;border-radius:6px;padding:5px 14px;font-weight:600}
 #inkBanner button{background:#374151;color:#fff;border:1px solid #6b7280;border-radius:6px;padding:4px 10px;min-width:34px}
 #inkBanner button.sel{outline:3px solid #fff}
@@ -313,6 +320,12 @@ textarea{resize:vertical}
         <button id="paintAll">Összes helyiség</button>
         <button id="paintStop">Kész</button>
       </div>
+      <div id="northArr"><svg viewBox="-30 -30 60 60"><path d="M0,-24 L8,8 L0,2 L-8,8 Z" fill="#ef4444"/><path d="M0,24 L8,8 L0,2 L-8,8 Z" fill="#64748b"/><text y="-9" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">É</text></svg></div>
+      <div id="bgBanner"><b>🛰 Műholdkép</b>
+        <span>Forgatás <b id="bgRotV">0°</b></span><button data-bgr="-1">↺1°</button><button data-bgr="-0.2">↺0,2°</button><button data-bgr="0.2">↻0,2°</button><button data-bgr="1">↻1°</button>
+        <span>Méret</span><button data-bgs="0.9">−−</button><button data-bgs="0.98">−</button><button data-bgs="1.02">+</button><button data-bgs="1.1">++</button>
+        <input id="bgOp" type="range" min="0.15" max="0.95" step="0.05" title="Átlátszóság">
+        <button id="bgTake" class="pri">Tájolás átvétele: <span id="bgOriV">0°</span></button><button id="bgDone">✓ Kész</button></div>
       <div id="moveBanner"><span id="moveTxt">✥ Mozgatás</span><button id="moveDone">✓ Kész</button></div>
       <div id="inkBanner"><span>✎ Jegyzet</span><button data-ink="#ef4444" style="background:#ef4444">&nbsp;</button><button data-ink="#3b82f6" style="background:#3b82f6">&nbsp;</button><button data-ink="#22c55e" style="background:#22c55e">&nbsp;</button><button data-ink="#111827" style="background:#e5e7eb;color:#111">&nbsp;</button><button id="inkErase">Radír</button><button id="inkUndo">↶</button><button id="inkDone">Kész</button></div>
       <div id="numBanner"><span id="numTxt"></span><button id="numUndo">↶</button><button id="numStop">Kész</button></div>
@@ -1082,6 +1095,79 @@ function onGrade(r){
   const c=roomCenter(r);
   return !lower.some(lo=>S.rooms.some(x=>lvlOf(x)===lo.id&&ptInRoom(c.x-l.bx+lo.bx,c.y-l.by+lo.by,x)));
 }
+/* ===== Tájolás: északi nyíl, beállító ablak, műholdkép a rajz alatt ===== */
+let bgAdjust=false,bgCache={pid:null,src:null};
+function bgKey(){return 'ef_bg_'+curPid;}
+function bgSrc(){if(bgCache.pid!==curPid){let s=null;try{s=localStorage.getItem(bgKey());}catch(e){}bgCache={pid:curPid,src:s};}return bgCache.src;}
+function normOri(v){return Math.round((((+v||0)%360)+360)%360*10)/10;}
+function updNorth(){const a=$('#northArr');if(!a)return;a.querySelector('svg').style.transform=`rotate(${-(+S.b.orient||0)}deg)`;a.title='Tájolás: '+normOri(S.b.orient)+'° – koppints a beállításhoz';}
+function drawBg(target,px,top){
+  const src=bgSrc();if(!src||!S.bg||!S.bg.show&&!bgAdjust)return;
+  if(top!==bgAdjust)return; // igazításkor a rajz fölött (áttetszően), egyébként alatta
+  const b=S.bg,h=b.w*b.ar;
+  const im=el('image',{x:b.cx-b.w/2,y:b.cy-h/2,width:b.w,height:h,opacity:bgAdjust?(b.op??0.55):Math.min(0.85,(b.op??0.55)+0.2),transform:`rotate(${b.rot||0},${b.cx},${b.cy})`,preserveAspectRatio:'none','pointer-events':'none'},target);
+  im.setAttribute('href',src);
+  if(bgAdjust){const c=px*10;el('line',{x1:b.cx-c,y1:b.cy,x2:b.cx+c,y2:b.cy,stroke:'#f59e0b','stroke-width':px*1.5},target);el('line',{x1:b.cx,y1:b.cy-c,x2:b.cx,y2:b.cy+c,stroke:'#f59e0b','stroke-width':px*1.5},target);}
+}
+function bgOrient(){return normOri(360-(S.bg&&S.bg.rot||0));} // a műholdkép észak-felül készül: a kép elforgatásából jön a rajz tájolása
+function updBgBanner(){
+  const bb=$('#bgBanner');if(!bb)return;bb.classList.toggle('on',bgAdjust);if(!bgAdjust||!S.bg)return;
+  $('#bgRotV').textContent=hu(((S.bg.rot||0)+540)%360-180,1)+'°';$('#bgOriV').textContent=bgOrient()+'°';$('#bgOp').value=S.bg.op??0.55;
+}
+function bgAdjStart(fit){if(!S.bg)return;bgAdjust=true;S.bg.show=true;closeModal();if(fit){const B=boundsOf(levelWalls(S.curLevel)),sz=Math.max(S.bg.w*0.6,B?Math.max(B.maxX-B.minX,B.maxY-B.minY)*1.6:10);view.x=S.bg.cx-sz/2;view.y=S.bg.cy-sz*0.4;view.w=sz;}if(tool!=='select')setTool('select');updBgBanner();render();showHint('Műholdkép igazítása: egy ujjal húzd a képet, a gombokkal forgasd és méretezd, amíg a tető a rajzra illeszkedik.');}
+function bgAdjEnd(){bgAdjust=false;updBgBanner();save();render();}
+function closeModal(){$('#modalWrap').classList.remove('open');$('#modal').classList.remove('wide');}
+function loadBgImage(file){
+  const fr=new FileReader();
+  fr.onload=()=>{const img=new Image();img.onload=()=>{
+    const mx=1400,k=Math.min(1,mx/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);let src=cv.toDataURL('image/jpeg',0.62);
+    try{localStorage.setItem(bgKey(),src);}catch(e){src=cv.toDataURL('image/jpeg',0.4);try{localStorage.setItem(bgKey(),src);}catch(e2){alert('A kép nem fér el a tárhelyen – vágd kisebbre a képernyőképet.');return;}}
+    bgCache={pid:curPid,src};
+    const B=boundsOf(levelWalls(S.curLevel))||{minX:0,minY:0,maxX:10,maxY:10};
+    snapshot();S.bg={cx:(B.minX+B.maxX)/2,cy:(B.minY+B.maxY)/2,w:Math.max(B.maxX-B.minX,B.maxY-B.minY)*2.2||25,ar:cv.height/cv.width,rot:0,op:0.55,show:true};
+    save();bgAdjStart(true);
+  };img.src=fr.result;};
+  fr.readAsDataURL(file);
+}
+function openOrientModal(){
+  const m=$('#modal'),b=S.b,has=!!(S.bg&&bgSrc());
+  const q=b.lat&&b.lon?`${b.lat},${b.lon}`:'';
+  const mapUrl=q?`https://www.google.com/maps/@${b.lat},${b.lon},45m/data=!3m1!1e3`:(b.addr?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.addr)}`:'');
+  m.innerHTML=`<h3><span>Tájolás</span><button class="btn" id="mClose">✕</button></h3>
+    <div style="display:flex;gap:14px;align-items:center">
+      <svg id="orPrev" viewBox="-30 -30 60 60" width="86" height="86" style="flex:none"><circle r="27" fill="#0f1115" stroke="#475569"/><g id="orArr"><path d="M0,-24 L7,6 L0,1 L-7,6 Z" fill="#ef4444"/><path d="M0,24 L7,6 L0,1 L-7,6 Z" fill="#94a3b8"/><text y="-4" text-anchor="middle" font-size="8" font-weight="700" fill="#fff">É</text></g></svg>
+      <div style="flex:1"><div class="row"><label>Tájolás (°)</label><input id="orV" type="text" inputmode="decimal" value="${normOri(b.orient)}" style="width:90px;flex:none"></div>
+      <div class="row" style="gap:4px;flex-wrap:wrap">${[-15,-5,-1,1,5,15].map(d=>`<button class="btn" data-od="${d}">${d>0?'+':''}${d}°</button>`).join('')}</div></div></div>
+    <p class="muted">A rajz teteje hány fokkal tér el északtól, óramutató szerint. 0° = a rajz teteje észak, 90° = a rajz teteje kelet. A piros nyíl mutatja északot a rajzhoz képest.</p>
+    <div class="sec"><h4>Pontos tájolás műholdképpel</h4>
+      <p class="muted" style="line-height:1.45"><b>1.</b> Nyisd meg a térképet műhold nézetben (északkal felfelé – ne forgasd el), és készíts róla képernyőképet a házról.<br>
+      <b>2.</b> Töltsd be a képet: a rajz alá kerül áttetszően.<br><b>3.</b> Húzd, forgasd és méretezd, amíg a tető körvonala a rajzra illik – a tájolás a kép elforgatásából adódik.</p>
+      <div class="row" style="flex-wrap:wrap;gap:6px">${mapUrl?`<a class="btn" href="${mapUrl}" target="_blank" rel="noopener">🗺 Térkép megnyitása${q?' (GPS)':' (cím)'}</a>`:'<span class="muted">Előbb add meg a címet vagy a GPS-helyet (Épület fül).</span>'}
+        <label class="btn" style="cursor:pointer">📷 Kép betöltése<input id="orImg" type="file" accept="image/*" style="display:none"></label>
+        ${has?`<button class="btn" id="orAdj">Kép igazítása</button><button class="btn" id="orShow">${S.bg.show?'Kép elrejtése':'Kép mutatása'}</button><button class="btn dan" id="orDel">Kép törlése</button>`:''}</div></div>
+    <div class="row"><button class="btn pri" id="mOk">Rendben</button></div>`;
+  $('#modalWrap').classList.add('open');
+  const setV=v=>{$('#orV').value=normOri(v);$('#orArr').setAttribute('transform',`rotate(${-normOri(v)})`);};
+  setV(b.orient);
+  $('#orV').oninput=()=>setV(pf($('#orV').value)||0);
+  m.querySelectorAll('[data-od]').forEach(x=>x.onclick=()=>setV((pf($('#orV').value)||0)+(+x.dataset.od)));
+  const apply=()=>{const v=normOri(pf($('#orV').value)||0);if(v!==normOri(b.orient)){snapshot();b.orient=v;save();}updNorth();updateTopInfo();if(tab==='building')panel();};
+  $('#mClose').onclick=()=>{closeModal();};
+  $('#mOk').onclick=()=>{apply();closeModal();};
+  $('#orImg').onchange=e=>{const f=e.target.files&&e.target.files[0];if(f){apply();loadBgImage(f);}};
+  if($('#orAdj'))$('#orAdj').onclick=()=>{apply();bgAdjStart();};
+  if($('#orShow'))$('#orShow').onclick=()=>{S.bg.show=!S.bg.show;save();render();openOrientModal();};
+  if($('#orDel'))$('#orDel').onclick=()=>{if(!confirm('Törlöd a háttérképet?'))return;try{localStorage.removeItem(bgKey());}catch(e){}bgCache={pid:curPid,src:null};delete S.bg;save();render();openOrientModal();};
+}
+function gpsFetch(){
+  if(!navigator.geolocation){alert('Ez a böngésző nem ad helyadatot.');return;}
+  $('#bGpsInfo').textContent='Helymeghatározás…';
+  navigator.geolocation.getCurrentPosition(p=>{
+    S.b.lat=+p.coords.latitude.toFixed(6);S.b.lon=+p.coords.longitude.toFixed(6);S.b.gpsAcc=Math.round(p.coords.accuracy);save();panel();
+  },err=>{const t={1:'nincs engedély (Beállítások → Adatvédelem → Helymeghatározás → Bluefy)',2:'nem elérhető',3:'időtúllépés'}[err.code]||err.message;const el=$('#bGpsInfo');if(el)el.textContent='Nem sikerült: '+t;},{enableHighAccuracy:true,timeout:20000,maximumAge:60000});
+}
+
 /* ===== Fal kettévágása: a vágás helye bármelyik végtől mérve, előnézettel ===== */
 let splitMark=null;
 function openSplitModal(w){
@@ -2041,7 +2127,7 @@ function hatchLegend(){
 }
 
 function render(targetSvg=svg,isPrint=false){
-  if(!isPrint)setTimeout(updSegBox,0);
+  if(!isPrint){setTimeout(updSegBox,0);updNorth();}
   if(!isPrint)fitViewToAspect();
   targetSvg.innerHTML='';
   if(!isPrint)targetSvg.setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`);
@@ -2072,6 +2158,7 @@ function render(targetSvg=svg,isPrint=false){
     }
   }
 
+  if(!isPrint)drawBg(targetSvg,px,false);
   // Rooms fill & labels
   const rel=detectRel();
   const slabsDiffer=new Set(S.rooms.map(r=>r.slab||'')).size>1;
@@ -2131,6 +2218,7 @@ function render(targetSvg=svg,isPrint=false){
 
   drawChims(targetSvg,isPrint,px);
   drawNotes(targetSvg,isPrint,px);
+  if(!isPrint)drawBg(targetSvg,px,true);
   if(!isPrint&&splitMark){el('circle',{cx:splitMark.x,cy:splitMark.y,r:px*9,fill:'#f59e0b',stroke:'#fff','stroke-width':px*2},targetSvg);const t=el('text',{x:splitMark.x,y:splitMark.y+px*4,'text-anchor':'middle','font-size':px*11,fill:'#111','font-weight':700},targetSvg);t.textContent='✂';}
   if(!isPrint&&geoMark)geoMark.forEach((c,i)=>{el('circle',{cx:c.x,cy:c.y,r:px*(i?7:9),fill:i?'#334155':'#f59e0b',stroke:'#fff','stroke-width':px*1.5},targetSvg);const t=el('text',{x:c.x,y:c.y+px*4,'text-anchor':'middle','font-size':px*11,'font-weight':700,fill:'#fff'},targetSvg);t.textContent=i+1;});
   // Openings
@@ -2400,6 +2488,7 @@ svg.addEventListener('pointerdown',e=>{
     return;
   }
 
+  if(bgAdjust&&S.bg){snapshot();drag={kind:'bg',last:raw};return;}
   if(roomMove&&(tool!=='select'||!ptInRoom(raw.x,raw.y,roomMove.r)))roomMoveEnd(); // a helyiségen kívüli koppintás kilép
   if(roomMove&&tool==='select'){
     const r=roomMove.r;snapshot();drag={kind:'roomMove',r,last:raw,acc:{x:0,y:0}};return;
@@ -2563,6 +2652,7 @@ window.addEventListener('pointermove',e=>{
     w.sag=r2((raw.x-mx)*nx+(raw.y-my)*ny);
     render();return;
   }
+  if(drag.kind==='bg'){S.bg.cx+=raw.x-drag.last.x;S.bg.cy+=raw.y-drag.last.y;drag.last=raw;render();return;}
   if(drag.kind==='roomMove'){
     const tol=view.w*0.02;drag.acc.x+=raw.x-drag.last.x;drag.acc.y+=raw.y-drag.last.y;drag.last=raw;
     const want=snapRoomDelta(drag.r,drag.acc.x,drag.acc.y,tol,drag.done);
@@ -2613,6 +2703,7 @@ window.addEventListener('pointerup',e=>{
   if(drag.kind==='rect'){
     addRectRoom(draft[0],draft[1]);
     draft=[];guides=[];
+  }else if(drag.kind==='bg'){save();render();
   }else if(drag.kind==='roomMove'){save();render();
   }else if(drag.kind==='ink'){
     if(drag.n.pts.length<2){const q=drag.n.pts[0];drag.n.pts.push([q[0]+0.01,q[1]+0.01]);} // pont
@@ -2844,7 +2935,9 @@ function panel(){
       <div class="row"><label>Ingatlan címe</label><input id="bAddr" value="${esc(b.addr)}"></div>
       <div class="row"><label>HRSZ</label><input id="bHrsz" value="${esc(b.hrsz)}"></div>
       <div class="row"><label>Dátum</label><input id="bDate" type="date" value="${esc(b.date)}"></div>
-      <div class="row"><label>Tájolás (°)</label><input id="bOri" type="number" value="${b.orient}"></div>
+      <div class="row"><label>GPS</label><input id="bLat" type="text" inputmode="decimal" placeholder="szélesség" value="${b.lat??''}" style="width:96px;flex:1"><input id="bLon" type="text" inputmode="decimal" placeholder="hosszúság" value="${b.lon??''}" style="width:96px;flex:1"><button class="btn" id="bGps" title="Az iPad aktuális helye">📍</button></div>
+      <div class="row muted" id="bGpsInfo" style="font-size:12px">${b.lat&&b.lon?`${b.gpsAcc?'pontosság ±'+b.gpsAcc+' m · ':''}<a href="https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lon}" target="_blank" rel="noopener" style="color:#93c5fd">megnyitás térképen</a>`:'A 📍 gomb az iPad helyét veszi át (a felmérés helyszínén nyomd meg).'}</div>
+      <div class="row"><label>Tájolás (°)</label><input id="bOri" type="number" value="${b.orient}"><button class="btn" id="bOriBtn" title="Tájolás beállítása, műholdképpel is">🧭 Beállítás…</button></div>
       <p class="muted">Tájolás: a rajz „felfelé” iránya hány fokkal tér el északtól, óramutató szerint (0 = a rajz teteje észak). Az Excelben a falak/nyílászárók szöge: 0° É, 90° K, 180° D, 270° Ny.</p>
       <div class="row"><label>Alap belm. (m)</label><input id="bBm" type="number" step="0.05" value="${b.bm}"></div>
       <div class="row"><label>Padlómag. (m)</label><input id="bPm" type="number" step="0.05" value="${b.pm}"></div>
@@ -2859,7 +2952,9 @@ function panel(){
       <div class="row"><button class="btn pri" id="pXls">Excel WinWatt-hoz (.xlsx)</button><button class="btn" id="pGbx">gbXML (próba)</button><button class="btn" id="pPrn">A4 Nyomtatás</button><button class="btn" id="pPlan">Csak rajz</button></div></div>`;
     const bind=(id,k,num)=>{$(id).onchange=e=>{b[k]=num?pf(e.target.value)||0:e.target.value;save();updateTopInfo();};};
     bind('#bCust','cust');bind('#bAddr','addr');bind('#bHrsz','hrsz');bind('#bDate','date');
-    bind('#bOri','orient',1);bind('#bPm','pm',1);bind('#bTh','defTh',1);
+    bind('#bOri','orient',1);$('#bOri').addEventListener('change',updNorth);
+    const gb=(id,k)=>{$(id).onchange=e=>{const v=pf(e.target.value);b[k]=Number.isFinite(v)?v:null;delete b.gpsAcc;save();};};gb('#bLat','lat');gb('#bLon','lon');
+    $('#bGps').onclick=gpsFetch;$('#bOriBtn').onclick=openOrientModal;bind('#bPm','pm',1);bind('#bTh','defTh',1);
     $('#bBm').onchange=e=>{
       const nv=pf(e.target.value)||2.7,ov=b.bm;
       // az eddig alapértéken lévő helyiségek kövessék az új alapot
@@ -3356,7 +3451,7 @@ function exportGbxml(opts){
   const now=new Date().toISOString().slice(0,19);
   const xml=`<?xml version="1.0" encoding="UTF-8"?>
 <gbXML xmlns="http://www.gbxml.org/schema" version="7.03" useSIUnitsForResults="true" temperatureUnit="C" lengthUnit="Meters" areaUnit="SquareMeters" volumeUnit="CubicMeters" SurfaceReferenceLocation="InteriorSurface">
-<Campus id="ca0001"><Name>${xe(S.b.addr||'Felmérés')}</Name><Location><Name>${xe(S.b.addr||'')}</Name><Longitude>19.083333</Longitude><Latitude>47.500000</Latitude></Location>
+<Campus id="ca0001"><Name>${xe(S.b.addr||'Felmérés')}</Name><Location><Name>${xe(S.b.addr||'')}</Name><Longitude>${(S.b.lon??19.083333).toFixed(6)}</Longitude><Latitude>${(S.b.lat??47.5).toFixed(6)}</Latitude></Location>
 ${surfaces.join('\n')}
 <Building id="bd0001" buildingType="SingleFamily"><Name>${xe(S.b.addr||'Épület')}</Name><Description>${xe([S.b.cust&&'Megrendelő: '+S.b.cust,S.b.hrsz&&'HRSZ: '+S.b.hrsz,S.b.date&&'Felmérés: '+S.b.date].filter(Boolean).join(' · '))}</Description><Area>${totA.toFixed(2)}</Area>
 ${storeys}
@@ -3492,7 +3587,7 @@ function printBoxes(){
   return `
     <div class="p-box"><b>HRSZ.:</b>${esc(b.hrsz)||'&nbsp;'}</div>
     <div class="p-box"><b>Dátum:</b>${esc(b.date)}</div>
-    <div class="p-box"><b>Tájolás:</b>${b.orient}°</div>
+    <div class="p-box"><b>Tájolás:</b>${b.orient}°${b.lat&&b.lon?` &nbsp;·&nbsp; GPS: ${b.lat}, ${b.lon}`:''}</div>
     <div class="p-box"><b>Belmagasság (bm):</b>${bmHtml}</div>
     <div class="p-box"><b>Padlómagasság (pm):</b>${hu(b.pm)} m</div>
     ${box('Falazat:',walls,'wallNote')}
@@ -3654,6 +3749,12 @@ $$('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;syncTabs();panel();});
   m.addEventListener('pointerup',up);m.addEventListener('pointercancel',up);
   m.addEventListener('dblclick',e=>{if(e.target.closest('#modal h3')&&!e.target.closest('button')){off={x:0,y:0};apply();try{localStorage.setItem('ef_modalOff',JSON.stringify(off));}catch(_){}}});
 })();
+$('#northArr').onclick=openOrientModal;
+$$('#bgBanner [data-bgr]').forEach(x=>x.onclick=()=>{if(!S.bg)return;S.bg.rot=Math.round(((S.bg.rot||0)+(+x.dataset.bgr))*10)/10;updBgBanner();render();});
+$$('#bgBanner [data-bgs]').forEach(x=>x.onclick=()=>{if(!S.bg)return;S.bg.w*=+x.dataset.bgs;render();});
+$('#bgOp').oninput=e=>{if(S.bg){S.bg.op=+e.target.value;render();}};
+$('#bgTake').onclick=()=>{if(!S.bg)return;snapshot();S.b.orient=bgOrient();save();updNorth();updateTopInfo();if(tab==='building')panel();showHint('Tájolás beállítva: '+S.b.orient+'°');};
+$('#bgDone').onclick=bgAdjEnd;
 $('#moveDone').onclick=()=>{roomMoveEnd();panel();};
 $('#btnUndo').onclick=undo;$('#btnRedo').onclick=redo;
 $('#chkGrid').onchange=$('#gridStep').onchange=$('#chkDim').onchange=()=>render();
@@ -3899,7 +4000,7 @@ window.addEventListener('resize',()=>render());
 try{fitFlexRooms();}catch(e){}
 // internet nélküli működés, ha webcímről (HTTPS) fut – pl. GitHub Pages + Bluefy
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-$$('#toolbar .tb[data-ic]').forEach(decorateTb);(()=>{let m='text';try{m=localStorage.getItem('ef_tb')||'text';}catch(e){}setTbMode(m);})();
+$$('#toolbar .tb[data-ic]').forEach(decorateTb);updNorth();(()=>{let m='text';try{m=localStorage.getItem('ef_tb')||'text';}catch(e){}setTbMode(m);})();
 updateTopInfo();updateUndoBtns();updateLevelBtn();render();panel();
 function updExpIntLbl(){const m=$('#mnExpInt');if(m)m.textContent='Belső szerkezetek exportja: '+(S.b.expInt===false?'ki':'be');}
 updExpIntLbl();updBeepLbl();
