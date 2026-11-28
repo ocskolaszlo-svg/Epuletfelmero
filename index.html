@@ -96,7 +96,9 @@ th,td{border-bottom:1px solid var(--bd);padding:4px 3px;text-align:left}
 tr.selrow{background:#1e3a8a55}
 
 /* Modal & Ghost */
-#modalWrap{display:none;position:fixed;inset:0;background:#0008;z-index:200;align-items:center;justify-content:center}
+input.mtgt{outline:3px solid #f59e0b!important;outline-offset:1px}
+#modal h3{cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
+#modalWrap{display:none;position:fixed;inset:0;background:#0005;z-index:200;align-items:center;justify-content:center}
 #modalWrap.open{display:flex}
 #numPad{display:none;position:fixed;right:12px;bottom:12px;z-index:280;background:#111827f2;border:1px solid #3b82f6;border-radius:12px;padding:8px;grid-template-columns:repeat(4,58px);gap:6px;box-shadow:0 10px 30px #000a}
 #numPad.on{display:grid}
@@ -1169,53 +1171,90 @@ let geoMark=null;
 function openPolyMeasureModal(){
   const w=selWalls.size===1?S.walls.find(x=>selWalls.has(x.id)):null;
   const m=$('#modal');m.classList.add('wide');
-  let n=5;
+  let n=5,act=null;const vals={},flip=new Set();
+  if(w)vals.pmS0=hu(wLen(w),2,true);
+  const close=()=>{$('#modalWrap').classList.remove('open');m.classList.remove('wide');};
+  const sideId=i=>'pmS'+i,diagId=i=>'pmD'+i; // diagId(i): 1→(i+3)
+  const order=()=>{const o=[sideId(0)];for(let i=0;i<n-3;i++)o.push(diagId(i));o.push(sideId(n-1));for(let i=1;i<n-1;i++)o.push(sideId(i));return o;}; // előbb minden az 1. sarokból, utána körbe
+  const lbl=id=>{const k=+id.slice(3);return id[2]==='S'?`${k+1}→${k===n-1?1:k+2}`:`1→${k+3}`;};
   const build=()=>{
-    m.innerHTML=`<h3><span>Szabálytalan helyiség mérésből</span><button class="btn" id="mClose">✕</button></h3>
-      <p class="muted">Állj az <b>1. sarokba</b>, és mérd meg innen a távolságot minden más sarokig (átlók). Utána mérd a falakat sorban, körbe (1→2, 2→3 …). Azonos irányban haladj (pl. óramutató szerint).
-      ${w?'<br><b>Csatlakozás:</b> az 1→2 fal a kijelölt fal túloldala lesz (a meglévő helyiség mellé kerül).':'<br>Tipp: ha előbb kijelölsz egy meglévő falat, az új helyiség ahhoz csatlakozik (1→2 = a fal túloldala).'}</p>
-      <div class="row"><label>Sarkok száma</label><select id="pmN">${[3,4,5,6,7,8,9,10].map(k=>`<option ${k===n?'selected':''}>${k}</option>`).join('')}</select></div>
-      <div style="display:flex;gap:16px;flex-wrap:wrap">
-        <div style="flex:1;min-width:240px"><b>Falak (sorban)</b>${[...Array(n)].map((_,i)=>`<div class="row"><label>${i+1}→${i===n-1?1:i+2}</label><input id="pmS${i}" data-disto type="text" inputmode="none" autocomplete="off" ${i===0&&w?`value="${r2(wLen(w))}"`:''}></div>`).join('')}</div>
-        <div style="flex:1;min-width:240px"><b>Átlók az 1. sarokból</b>${[...Array(Math.max(0,n-3))].map((_,i)=>`<div class="row"><label>1→${i+3}</label><input id="pmD${i}" data-disto type="text" inputmode="none" autocomplete="off"></div>`).join('')||'<p class="muted">háromszögnél nem kell</p>'}
-          <div class="row"><label>Befelé törés</label><input id="pmFlip" placeholder="pl. 4" title="Ha egy sarok befelé áll (nem domború a helyiség), írd ide a számát" style="width:80px"></div></div>
+    m.innerHTML=`<h3><span>Mért sokszög – szabálytalan helyiség</span><button class="btn" id="mClose">✕</button></h3>
+      <div class="row" style="gap:10px;flex-wrap:wrap"><label style="width:auto">Sarkok száma</label><select id="pmN" style="width:auto">${[3,4,5,6,7,8,9,10].map(k=>`<option ${k===n?'selected':''}>${k}</option>`).join('')}</select>
+        <button class="btn" id="pmHelp">? Súgó</button><span class="muted" id="pmAct"></span></div>
+      <div id="pmHelpBox" class="muted" style="display:none;background:#0b1220;border:1px solid var(--bd);border-radius:6px;padding:8px;margin:6px 0;line-height:1.45">
+        <b>1.</b> Számozd a sarkokat körbe, egy irányban – a skicc 1. sarka (narancs) az, ahol állsz.<br>
+        <b>2.</b> Az 1. sarokból mérj: az <b>1→2</b> falat, az <b>átlókat</b> (szaggatott) minden sarokig, és az utolsó falat vissza az 1-be.<br>
+        <b>3.</b> Utána a többi falat körbe (2→3, 3→4 …).<br>
+        A mezők ebben a sorrendben követik egymást – DISTO-val mérve magától lép a következőre. Az épp mért vonal narancs.<br>
+        <b>4.</b> Ha minden megvan, a skicc a valódi alakot mutatja. Ha egy sarok rossz oldalra esett (befelé törő sarok), <b>koppints a sarok körére</b> – átfordul.
+        ${w?'<br><b>Csatlakozás:</b> az 1→2 fal a kijelölt fal túloldala lesz.':'<br>Tipp: ha előbb kijelölsz egy meglévő falat, az új helyiség ahhoz csatlakozik (1→2 = a fal túloldala).'}</div>
+      <div id="pmSk" style="position:relative;height:min(52vh,420px);background:#0f1115;border-radius:6px;overflow:hidden;touch-action:manipulation">
+        <svg id="pmSvg" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+        ${order().map(id=>`<input id="${id}" data-disto type="text" inputmode="none" autocomplete="off" title="${lbl(id)}" placeholder="${lbl(id)}" value="${vals[id]||''}" style="position:absolute;width:74px;padding:4px 6px;font-size:14px;text-align:center;transform:translate(-50%,-50%);z-index:2">`).join('')}
       </div>
-      <div id="pmPrev" style="margin-top:8px"></div>
+      <div id="pmPrev" style="margin-top:6px"></div>
       <div class="row"><button class="btn pri" id="mOk">Helyiség létrehozása</button><button class="btn" id="mCancel">Mégse</button></div>`;
     $('#modalWrap').classList.add('open');
-    const close=()=>{$('#modalWrap').classList.remove('open');m.classList.remove('wide');};
     $('#mClose').onclick=close;$('#mCancel').onclick=close;
-    $('#pmN').onchange=e=>{n=+e.target.value;build();};
-    m.querySelectorAll('input').forEach(i=>i.addEventListener('change',prev));
-    $('#mOk').onclick=()=>{const P=solve();if(!P)return;close();createFromPts(P);};
-    prev();
+    $('#pmHelp').onclick=()=>{const b=$('#pmHelpBox');b.style.display=b.style.display==='none'?'block':'none';draw();};
+    $('#pmN').onchange=e=>{n=+e.target.value;flip.clear();build();};
+    m.querySelectorAll('#pmSk input').forEach(i=>{
+      i.addEventListener('input',()=>{vals[i.id]=i.value;});
+      i.addEventListener('change',()=>{vals[i.id]=i.value;draw();});
+      i.addEventListener('focus',()=>{act=i.id;draw();});
+    });
+    $('#mOk').onclick=()=>{const P=solve(true);if(!P){$('#pmPrev').scrollIntoView&&0;return;}close();createFromPts(P);};
+    if(!m.querySelector('#pmSk input:focus'))act=order().find(id=>!vals[id])||null;
+    draw();
   };
-  const solve=()=>{
-    const s=[...Array(n)].map((_,i)=>pf($('#pmS'+i).value)),d=[...Array(Math.max(0,n-3))].map((_,i)=>pf($('#pmD'+i).value));
-    if(s.some(v=>!(v>0))||d.some(v=>!(v>0))){$('#pmPrev').innerHTML='<span class="muted">Add meg az összes falat és átlót.</span>';return null;}
-    const flip=new Set(String($('#pmFlip').value||'').split(/[ ,;]+/).map(x=>parseInt(x)).filter(x=>x>0));
+  const get=()=>({s:[...Array(n)].map((_,i)=>pf(vals[sideId(i)])),d:[...Array(Math.max(0,n-3))].map((_,i)=>pf(vals[diagId(i)]))});
+  const solve=(report)=>{
+    const {s,d}=get();
+    if(s.some(v=>!(v>0))||d.some(v=>!(v>0))){if(report)$('#pmPrev').innerHTML='<span class="muted">Még hiányzik méret (üres mezők a skiccen).</span>';return null;}
     const R=polySolve(s,d,k=>flip.has(k+1)?-1:1);
-    if(R.err){const k=R.err;$('#pmPrev').innerHTML=`<span style="color:#f87171">A ${k+1}. sarok nem szerkeszthető – ellenőrizd az 1→${k+1} és ${k}→${k+1} méretet.</span>`;return null;}
-    const P=R.P;
-    const close=Math.hypot(P[n-1].x-P[0].x,P[n-1].y-P[0].y);
-    // ellenőrzés: az utolsó fal (n→1) a mért hossz-e
-    const err=Math.abs(close-s[n-1]);
-    $('#pmPrev').innerHTML=`<span class="muted">Terület: <b>${hu(Math.abs(P.reduce((t,p,i)=>{const q=P[(i+1)%n];return t+p.x*q.y-q.x*p.y;},0)/2),2,true)} m²</b>${err>0.03?` · <span style="color:#fbbf24">záróhiba ${Math.round(err*100)} cm</span>`:''}</span>`;
+    if(R.err){const k=R.err;if(report)$('#pmPrev').innerHTML=`<span style="color:#f87171">A ${k+1}. sarok nem szerkeszthető – ellenőrizd az 1→${k+1} és ${k}→${k+1} méretet.</span>`;return null;}
+    const P=R.P,A=Math.abs(P.reduce((t,p,i)=>{const q=P[(i+1)%n];return t+p.x*q.y-q.x*p.y;},0)/2);
+    // önmetsző-e (befelé törő sarok rossz oldalon)?
+    const segX=(a,b,c,e)=>{const cr=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);return cr(a,b,c)*cr(a,b,e)<-1e-9&&cr(c,e,a)*cr(c,e,b)<-1e-9;};
+    let bad=false;for(let i=0;i<n;i++)for(let j=i+2;j<n;j++){if(i===0&&j===n-1)continue;if(segX(P[i],P[(i+1)%n],P[j],P[(j+1)%n]))bad=true;}
+    if(report)$('#pmPrev').innerHTML=`<span class="muted">Terület: <b>${hu(A,2,true)} m²</b></span>${bad?' · <span style="color:#fbbf24">a falak keresztezik egymást – koppints a rossz oldalra esett sarokra</span>':''}`;
     return P;
   };
-  const prev=()=>{solve();};
+  const draw=()=>{
+    const sk=$('#pmSk'),svgE=$('#pmSvg');if(!sk)return;
+    const W=sk.clientWidth||600,H=sk.clientHeight||360,pad=58;
+    let P=solve(true),real=!!P;
+    if(!P){P=[...Array(n)].map((_,i)=>{const a=-Math.PI/2-Math.PI/n+i*2*Math.PI/n;return {x:Math.cos(a),y:Math.sin(a)};});} // szabályos sokszög, 1→2 alul jobbra
+    // képernyő: y felfelé
+    const xs=P.map(p=>p.x),ys=P.map(p=>-p.y),mnx=Math.min(...xs),mxx=Math.max(...xs),mny=Math.min(...ys),mxy=Math.max(...ys);
+    const sc=Math.min((W-2*pad)/((mxx-mnx)||1),(H-2*pad)/((mxy-mny)||1));
+    const Q=P.map(p=>({x:pad+(p.x-mnx)*sc+((W-2*pad)-(mxx-mnx)*sc)/2,y:pad+(-p.y-mny)*sc+((H-2*pad)-(mxy-mny)*sc)/2}));
+    const c={x:Q.reduce((t,p)=>t+p.x,0)/n,y:Q.reduce((t,p)=>t+p.y,0)/n};
+    let g='';
+    for(let i=0;i<n-3;i++){const b=Q[i+2],on=act===diagId(i);g+=`<line x1="${Q[0].x}" y1="${Q[0].y}" x2="${b.x}" y2="${b.y}" stroke="${on?'#f59e0b':'#64748b'}" stroke-width="${on?3:1.5}" stroke-dasharray="7 5"/>`;}
+    for(let i=0;i<n;i++){const a=Q[i],b=Q[(i+1)%n],on=act===sideId(i);g+=`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${on?'#f59e0b':real?'#e5e7eb':'#94a3b8'}" stroke-width="${on?5:3}" stroke-linecap="round"/>`;}
+    Q.forEach((p,i)=>{const f=flip.has(i+1);g+=`<g data-k="${i+1}" style="cursor:pointer"><circle cx="${p.x}" cy="${p.y}" r="15" fill="${i===0?'#f59e0b':f?'#7f1d1d':'#334155'}" stroke="${f?'#f87171':'#fff'}" stroke-width="2"/><text x="${p.x}" y="${p.y+5}" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">${i+1}</text></g>`;});
+    if(!real)g+=`<text x="${W-10}" y="${H-10}" text-anchor="end" font-size="12" fill="#64748b">skicc – a méretek után a valódi alak látszik</text>`;
+    svgE.innerHTML=g;
+    svgE.querySelectorAll('[data-k]').forEach(el=>el.onclick=()=>{const k=+el.dataset.k;if(k<3)return;flip.has(k)?flip.delete(k):flip.add(k);draw();});
+    // mezők a vonalak mellé
+    const put=(id,x,y)=>{const e=document.getElementById(id);if(e){e.style.left=Math.max(40,Math.min(W-40,x))+'px';e.style.top=Math.max(16,Math.min(H-16,y))+'px';e.style.outline=act===id?'2px solid #f59e0b':'';}};
+    for(let i=0;i<n;i++){const a=Q[i],b=Q[(i+1)%n],mx=(a.x+b.x)/2,my=(a.y+b.y)/2;let nx=-(b.y-a.y),ny=b.x-a.x;const L=Math.hypot(nx,ny)||1;nx/=L;ny/=L;if((mx-c.x)*nx+(my-c.y)*ny<0){nx=-nx;ny=-ny;}put(sideId(i),mx+nx*24,my+ny*24);}
+    for(let i=0;i<n-3;i++){const b=Q[i+2],t=0.58;put(diagId(i),Q[0].x+(b.x-Q[0].x)*t,Q[0].y+(b.y-Q[0].y)*t);}
+    $('#pmAct').textContent=act?'Most: '+lbl(act):'';
+  };
   const createFromPts=P=>{
-    let pts=P;
-    if(w){ // az 1→2 oldal a kijelölt fal túloldalára: kezdőpont a fal végének túloldala, irány a fallal ellentétes
-      const G=wGeo(w),th=thOf(w),o={x:w.x2+G.n.x*th,y:w.y2+G.n.y*th},u={x:-G.u.x,y:-G.u.y},v={x:G.n.x,y:G.n.y};
-      // a helyiség a fal túloldalán (a normális irányában) legyen
-      const cand=s=>P.map(p=>({x:o.x+u.x*p.x+v.x*p.y*s,y:o.y+u.y*p.x+v.y*p.y*s}));
-      const A=cand(1),B=cand(-1),cA=A.reduce((t,p)=>t+(p.x-o.x)*G.n.x+(p.y-o.y)*G.n.y,0);
-      pts=cA>=0?A:B;
+    const V=P.map(p=>({x:p.x,y:-p.y})); // a skicc szerinti állás (tükrözés nélkül)
+    let pts;
+    if(w){ // az 1→2 oldal a kijelölt fal túloldalára kerül, forgatással (tükrözés nélkül)
+      const G=wGeo(w),th=thOf(w);
+      const place=(o,u)=>{const a=Math.atan2(u.y,u.x),ca=Math.cos(a),sa=Math.sin(a);return V.map(p=>({x:o.x+p.x*ca-p.y*sa,y:o.y+p.x*sa+p.y*ca}));};
+      const A=place({x:w.x2+G.n.x*th,y:w.y2+G.n.y*th},{x:-G.u.x,y:-G.u.y}),B=place({x:w.x1+G.n.x*th,y:w.y1+G.n.y*th},{x:G.u.x,y:G.u.y});
+      const side=Q=>Q.reduce((t,p)=>t+(p.x-w.x1)*G.n.x+(p.y-w.y1)*G.n.y,0);
+      pts=side(A)>side(B)?A:B;
     }else{
-      const B=boundsOf(levelWalls(S.curLevel)),ox=B?B.maxX+2:0,oy=B?B.minY:0;
-      const sg=P.reduce((t,p,i)=>{const q=P[(i+1)%P.length];return t+p.x*q.y-q.x*p.y;},0)<0?-1:1;
-      pts=P.map(p=>({x:ox+p.x,y:oy+p.y*sg}));
+      const B=boundsOf(levelWalls(S.curLevel)),ox=B?B.maxX+2:0,oy=B?B.minY:0,mny=Math.min(...V.map(p=>p.y));
+      pts=V.map(p=>({x:ox+p.x,y:oy+p.y-mny}));
     }
     addPolyRoom(pts.map(p=>({x:r3(p.x),y:r3(p.y)})));
     showHint(w?'Az új helyiség a kijelölt falhoz csatlakozik.':'Az új helyiség a rajz mellé került – „Mozgatás” gombbal a helyére húzhatod.');
@@ -2605,9 +2644,12 @@ window.addEventListener('pointerup',e=>{
       if(res.d<bd){bd=res.d;best=w;bt=res.t;}
     });
     if(best){
-      const def=S.freqOps.find(x=>x.type===type)||DEFAULT_OPS.find(x=>x.type===type)||DEFAULT_OPS[0];
+      // alapméret: az utoljára beillesztett azonos típusú nyílászáró (ha nincs, a gyakoriak közül)
+      const last=[...S.openings].reverse().find(x=>x.type===type);
+      const def=last||S.freqOps.find(x=>x.type===type)||DEFAULT_OPS.find(x=>x.type===type)||DEFAULT_OPS[0];
       snapshot();
       const o={id:uid(),wallId:best.id,type,alt:def.alt,ow:def.ow,oh:def.oh,sh:def.sh,pm:def.pm,cnt:1,pos:Math.max(0.1,Math.min(0.9,r2(bt))),dir:0};
+      if(last&&last.leaves)o.leaves=last.leaves;
       S.openings.push(o);
       selOp=o.id;save();render();panel();openOpModal(o);
     }
@@ -3559,6 +3601,21 @@ $$('[data-tool]').forEach(b=>b.onclick=()=>{
 });
 function syncTabs(){$$('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));}
 $$('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;syncTabs();panel();});
+// felugró ablakok mozgatása a fejlécüknél fogva; a helyzetet megjegyzi (mindig ugyanott nyílik)
+(()=>{
+  const m=$('#modal');let off={x:0,y:0};try{off=JSON.parse(localStorage.getItem('ef_modalOff'))||off;}catch(e){}
+  const apply=()=>{m.style.transform=off.x||off.y?`translate(${off.x}px,${off.y}px)`:'';
+    if($('#modalWrap').classList.contains('open')){const r=m.getBoundingClientRect();let dx=0,dy=0;
+      if(r.top<0)dy=-r.top;if(r.top>innerHeight-50)dy=innerHeight-50-r.top;if(r.left>innerWidth-80)dx=innerWidth-80-r.left;if(r.right<80)dx=80-r.right;
+      if(dx||dy){off.x+=dx;off.y+=dy;m.style.transform=`translate(${off.x}px,${off.y}px)`;}}};
+  apply();new MutationObserver(()=>requestAnimationFrame(apply)).observe($('#modalWrap'),{attributes:true,attributeFilter:['class']});
+  let d=null;
+  m.addEventListener('pointerdown',e=>{const h=e.target.closest('#modal h3');if(!h||e.target.closest('button,input,select'))return;e.preventDefault();d={x:e.clientX,y:e.clientY,ox:off.x,oy:off.y,id:e.pointerId};try{h.setPointerCapture(e.pointerId);}catch(_){}});
+  m.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.id)return;off.x=d.ox+e.clientX-d.x;off.y=d.oy+e.clientY-d.y;m.style.transform=`translate(${off.x}px,${off.y}px)`;});
+  const up=e=>{if(!d)return;d=null;apply();try{localStorage.setItem('ef_modalOff',JSON.stringify(off));}catch(_){}};
+  m.addEventListener('pointerup',up);m.addEventListener('pointercancel',up);
+  m.addEventListener('dblclick',e=>{if(e.target.closest('#modal h3')&&!e.target.closest('button')){off={x:0,y:0};apply();try{localStorage.setItem('ef_modalOff',JSON.stringify(off));}catch(_){}}});
+})();
 $('#moveDone').onclick=()=>{roomMoveEnd();panel();};
 $('#btnUndo').onclick=undo;$('#btnRedo').onclick=redo;
 $('#chkGrid').onchange=$('#gridStep').onchange=$('#chkDim').onchange=()=>render();
@@ -3593,6 +3650,7 @@ function beep(ok){
 }
 function updBeepLbl(){const b=$('#mnBeep');if(b)b.textContent='Hangjelzés méréskor: '+(S.b.beep===false?'ki':'be');}
 let distoCmdChar=null,measureMode=false,lastDistoId=null,kbBuf='',measWait=null;
+let distoLastResp=0,distoNoResp=0,distoRetryT=null,distoTry=0,distoIgnoreUntil=0,distoPending=false,distoFailRetry=false;
 // napló a DISTO-kapcsolathoz (Beállítások → DISTO napló): eszköznév, csatornák, beérkező adatok, hibák
 const distoLogA=[];
 function dlog(m){distoLogA.push(new Date().toLocaleTimeString('hu-HU')+' '+m);if(distoLogA.length>80)distoLogA.shift();}
@@ -3603,7 +3661,7 @@ function targetLabel(el){
   if(!el)return 'Nincs kiválasztott mező → a mérés a felső „m” mezőbe kerül';
   const lab=el.closest('.row')&&el.closest('.row').querySelector('label');
   const ttl=(el.closest('#modal')&&$('#modal h3 span'))||($('#panel h4'));
-  return `Cél: ${ttl?ttl.textContent+' – ':''}${lab?lab.textContent:el.id}`;
+  return `Cél: ${ttl?ttl.textContent+' – ':''}${lab?lab.textContent:(el.title||el.placeholder||el.id)}`;
 }
 function curTarget(){return lastDistoId&&document.getElementById(lastDistoId);}
 let wallDir=null; // fallánc mérés: a megnyomott irány, amerre a következő szakasz megy
@@ -3617,7 +3675,10 @@ function updMeasOv(){
   const wm=tool==='wall'&&!modalOpen();
   $('#moWall').style.display=wm?'grid':'none';
   if(wm){$('#moTarget').textContent=draft.length?'Fallánc: nyomd meg az irányt → mér és rajzol':'Fallánc: előbb koppints a kezdősarokra a rajzon';return;}
-  $('#moTarget').textContent=targetLabel(curTarget());
+  let tg=curTarget();
+  if(measureMode&&modalOpen()&&(!tg||!tg.closest('#modal'))){const f=[...$$('#modal input[data-disto]')];tg=f.find(i=>!i.value&&!i.disabled)||f[0]||null;if(tg)lastDistoId=tg.id;}
+  $$('input.mtgt').forEach(e=>e!==tg&&e.classList.remove('mtgt'));if(tg&&measureMode){tg.classList.add('mtgt');tg.dispatchEvent(new Event('focus'));}
+  $('#moTarget').textContent=targetLabel(tg);
   $('#moStat').textContent=distoChar?(distoCmdChar?'DISTO csatlakozva':'DISTO csatlakozva (indítás csak a műszeren)'):'nincs BLE kapcsolat – billentyűzet módú DISTO vagy kézi DIST gomb';
 }
 function onDisto(val){
@@ -3639,7 +3700,7 @@ function onDisto(val){
     if(modalOpen()&&(!el||!el.closest('#modal'))){el=$('#modal input[data-disto]');if(el)lastDistoId=el.id;}
     if(el){
       const list=distoFields(el),i=list.indexOf(el),nextId=list[i+1]?list[i+1].id:null;
-      el.value=val.toFixed(2);el.dispatchEvent(new Event('change',{bubbles:true}));
+      el.value=val.toFixed(/^(pm|rg)/.test(el.id)?3:2);el.dispatchEvent(new Event('change',{bubbles:true}));
       if(nextId&&document.getElementById(nextId))lastDistoId=nextId;
       autoOk(el);
     }else $('#distVal').value=val.toFixed(3);
@@ -3656,28 +3717,43 @@ function onDisto(val){
     autoOk(ae);
   }else $('#distVal').value=val.toFixed(3);
 }
+async function distoSend(){
+  const dc=String(distoCmdChar.uuid).toLowerCase().startsWith('3ab10120');
+  let cmd=S.b.distoCmd||'';if(!cmd||(dc&&cmd==='g')||(!dc&&/^raiseEvent/i.test(cmd)))cmd=dc?'raiseEvent 10':'g';
+  const txt=cmd.replace(/\\r/g,'\r').replace(/\\n/g,'\n');
+  const data=/^hex:/i.test(cmd)?new Uint8Array(cmd.slice(4).trim().split(/[\s,]+/).filter(Boolean).map(h=>parseInt(h,16))):new TextEncoder().encode(dc&&!/[\r\n]$/.test(txt)?txt+'\r\n':txt);
+  dlog((distoTry>1?'Újraküldés ('+distoTry+'.): ':'Indító parancs ('+String(distoCmdChar.uuid).toLowerCase().slice(4,8)+'): ')+cmd);
+  const p=distoCmdChar.properties,t0=Date.now();
+  if(p.write&&distoCmdChar.writeValueWithResponse)await distoCmdChar.writeValueWithResponse(data);
+  else if(p.writeWithoutResponse&&distoCmdChar.writeValueWithoutResponse)await distoCmdChar.writeValueWithoutResponse(data);
+  else await distoCmdChar.writeValue(data);
+  // őrkutya: ha a műszer a parancsra sem válaszol, a kapcsolat „beragadt” → újracsatlakozás
+  setTimeout(()=>{if(distoLastResp<t0&&distoPending){distoNoResp++;dlog('Nincs parancsválasz ('+distoNoResp+')');if(distoNoResp>=2){distoNoResp=0;distoPending=false;clearTimeout(distoRetryT);distoReconnect('nincs válasz');}}else if(distoLastResp>=t0)distoNoResp=0;},2500);
+}
+// a D2-2 gyakran csak a második indításra küld mérést (az első a lézert kapcsolja be) → ha 1,8 s alatt nincs adat, magától újraküldjük (max. 3×)
 async function distoTrigger(){
   if(!distoCmdChar){
     $('#moHint').textContent=distoChar?'Ez a DISTO nem fogad indító parancsot – nyomd meg a DIST gombot a műszeren':'Nyomd meg a DIST gombot a műszeren (vagy csatlakoztasd a DISTO gombbal)';
     return;
   }
   try{
-    // parancs: szöveg (pl. g), vagy hex:… bájtsor (pl. hex:67 0d 0a)
-    // újabb DISTO (D2-2, X3/X4 – DistoCom, 3ab10120): "raiseEvent 10" + CRLF (Leica SDK: DistanceDistoCom); régebbi (3ab10109): "g"
-    const dc=String(distoCmdChar.uuid).toLowerCase().startsWith('3ab10120');
-    let cmd=S.b.distoCmd||'';if(!cmd||(dc&&cmd==='g')||(!dc&&/^raiseEvent/i.test(cmd)))cmd=dc?'raiseEvent 10':'g';
-    const txt=cmd.replace(/\\r/g,'\r').replace(/\\n/g,'\n');
-    const data=/^hex:/i.test(cmd)?new Uint8Array(cmd.slice(4).trim().split(/[\s,]+/).filter(Boolean).map(h=>parseInt(h,16))):new TextEncoder().encode(dc&&!/[\r\n]$/.test(txt)?txt+'\r\n':txt);
-    dlog('Indító parancs ('+String(distoCmdChar.uuid).toLowerCase().slice(4,8)+'): '+cmd);
-    const p=distoCmdChar.properties;
-    if(p.write&&distoCmdChar.writeValueWithResponse)await distoCmdChar.writeValueWithResponse(data);
-    else if(p.writeWithoutResponse&&distoCmdChar.writeValueWithoutResponse)await distoCmdChar.writeValueWithoutResponse(data);
-    else await distoCmdChar.writeValue(data);
+    distoTry=1;distoPending=true;distoFailRetry=false;clearTimeout(distoRetryT);
+    await distoSend();
     $('#measOv').classList.add('busy');$('#moHint').textContent='Mérés…';
-    clearTimeout(measWait);measWait=setTimeout(()=>{$('#measOv').classList.remove('busy');$('#moHint').textContent='Nem jött mérés – próbáld újra, vagy nyomd meg a DIST gombot';beep(false);},6000);
-  }catch(err){dlog('Indítás hiba: '+errTxt(err));$('#moHint').textContent='Indítás sikertelen ('+errTxt(err)+') – nyomd meg a DIST gombot';beep(false);}
+    const again=()=>{distoRetryT=setTimeout(async()=>{if(!distoPending||!distoCmdChar)return;if(distoTry>=3)return;distoTry++;try{await distoSend();again();}catch(e){dlog('Újraküldés hiba: '+errTxt(e));}},1800);};
+    again();
+    clearTimeout(measWait);measWait=setTimeout(()=>{distoPending=false;$('#measOv').classList.remove('busy');$('#moHint').textContent='Nem jött mérés – koppints újra, vagy nyomd meg a DIST gombot';beep(false);},7000);
+  }catch(err){distoPending=false;dlog('Indítás hiba: '+errTxt(err));$('#moHint').textContent='Indítás sikertelen ('+errTxt(err)+') – nyomd meg a DIST gombot';beep(false);if(/disconnect|GATT|not connected/i.test(errTxt(err)))distoReconnect('írási hiba');}
+}
+function distoValue(f){
+  const now=Date.now();
+  if(now<distoIgnoreUntil){dlog('Dupla mérés eldobva ('+f.toFixed(3)+')');return;}
+  if(distoPending&&distoTry>1)distoIgnoreUntil=now+1500; // egy újraküldött parancs még hozhat egy második mérést
+  distoPending=false;clearTimeout(distoRetryT);onDisto(f);
 }
 function measFail(why){
+  if(distoPending&&!distoFailRetry&&distoCmdChar){distoFailRetry=true;dlog('Hiba ('+why+') – új mérés indul');clearTimeout(distoRetryT);setTimeout(()=>{if(distoPending){distoTry=1;distoSend().catch(()=>{});}},900);return;}
+  distoPending=false;clearTimeout(distoRetryT);
   clearTimeout(measWait);beep(false);
   if(measureMode){$('#measOv').classList.remove('busy');$('#moHint').textContent='Sikertelen mérés ('+why+') – próbáld újra';}
 }
@@ -3686,7 +3762,7 @@ function startMeasure(){
   $('#moVal').textContent='—';$('#moHint').textContent=distoCmdChar?'Érintsd meg a képernyőt a méréshez':'Mérj a DISTO-val (DIST gomb)';
   updMeasOv();
 }
-function stopMeasure(){measureMode=false;$('#measOv').classList.remove('on','busy');$('#btnMeas').classList.remove('active');}
+function stopMeasure(){$$('input.mtgt').forEach(e=>e.classList.remove('mtgt'));measureMode=false;$('#measOv').classList.remove('on','busy');$('#btnMeas').classList.remove('active');}
 $('#btnMeas').onclick=()=>measureMode?stopMeasure():startMeasure();
 $('#measOv').addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;e.preventDefault();distoTrigger();});
 $('#moExit').onclick=e=>{e.stopPropagation();stopMeasure();};
@@ -3717,11 +3793,8 @@ window.addEventListener('keydown',e=>{
 const DISTO_DIST_IDS=['3ab10101','3ab1010d'],DISTO_CMD_IDS=['3ab10109','3ab10120'];
 const errTxt=e=>(e&&(e.message||e.name))||String(e);
 let distoAllChars=[];
-$('#btnDisto').onclick=async()=>{
-  if(!navigator.bluetooth){alert('Ebben a böngészőben nincs Web Bluetooth. Chrome vagy Edge kell (Windows, Android), iPaden a Bluefy böngésző.');return;}
-  try{
-    const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'DISTO'},{services:[DISTO_SVC]}],optionalServices:[DISTO_SVC]});
-    dlog('Eszköz: '+(dev.name||'(név nélkül)'));
+let distoDev=null,distoManualOff=false,distoReconn=0;
+async function distoSetup(dev){
     const srv=await dev.gatt.connect();dlog('GATT csatlakozva');
     const svc=await srv.getPrimaryService(DISTO_SVC);
     const cs=await svc.getCharacteristics();distoAllChars=cs;
@@ -3729,7 +3802,6 @@ $('#btnDisto').onclick=async()=>{
     dlog('Csatornák: '+cs.map(c=>sid(c)+'['+(c.properties.read?'R':'')+(c.properties.notify?'N':'')+(c.properties.indicate?'I':'')+(c.properties.write?'W':'')+(c.properties.writeWithoutResponse?'w':'')+']').join(' '));
     let distC=null;for(const id of DISTO_DIST_IDS){distC=cs.find(c=>lu(c).startsWith(id));if(distC)break;}
     dlog(distC?'Mérés-csatorna: '+sid(distC):'Nincs ismert mérés-csatorna – minden csatornát naplózok');
-    // minden értesítő csatornára feliratkozunk (az újabb DISTO-k csak így küldik a mérést), és mindet naplózzuk
     for(const c of cs){
       if(!(c.properties.notify||c.properties.indicate))continue;
       try{
@@ -3738,19 +3810,35 @@ $('#btnDisto').onclick=async()=>{
           const dv=ev.target.value,f=dv.byteLength>=4?dv.getFloat32(0,true):NaN;
           const by=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength),asc=by.length&&by.every(b=>b===9||b===10||b===13||(b>=32&&b<127))?' "'+String.fromCharCode(...by).trim()+'"':'';
           dlog(sid(c)+': '+hex(dv)+(asc||(Number.isFinite(f)?' = '+f.toFixed(4):'')));
-          if(c===distC){if(Number.isFinite(f)&&f>0.001&&f<400)onDisto(f);else measFail('érvénytelen mérés');}
-          else if(asc&&/err|@E|fail|timeout/i.test(asc))measFail(asc.trim()); // DISTO hibaüzenet (pl. túl messze, túl világos)
+          if(c===distC){if(Number.isFinite(f)&&f>0.001&&f<400)distoValue(f);else measFail('érvénytelen mérés');}
+          else{distoLastResp=Date.now();if(asc&&/err|@E|fail|timeout/i.test(asc))measFail(asc.trim());} // parancsválasz / DISTO hibaüzenet
         });
       }catch(e){dlog('Feliratkozás hiba '+sid(c)+': '+errTxt(e));}
     }
     distoChar=distC||cs[0]||null;
     distoCmdChar=null;
-    const ids=distC&&lu(distC).startsWith('3ab1010d')?['3ab10120','3ab10109']:DISTO_CMD_IDS; // DistoCom-os DISTO: a 0120-as csatorna
+    const ids=distC&&lu(distC).startsWith('3ab1010d')?['3ab10120','3ab10109']:DISTO_CMD_IDS;
     for(const id of ids){const c=cs.find(x=>lu(x).startsWith(id)&&(x.properties.write||x.properties.writeWithoutResponse));if(c){distoCmdChar=c;break;}}
     dlog(distoCmdChar?'Parancs-csatorna: '+sid(distoCmdChar):'Nincs parancs-csatorna');
-    dev.addEventListener('gattserverdisconnected',()=>{dlog('Kapcsolat megszakadt');distoChar=null;distoCmdChar=null;$('#btnDisto').classList.remove('active');if(measureMode)updMeasOv();});
+    if(!dev.__efL){dev.__efL=true;dev.addEventListener('gattserverdisconnected',()=>{
+      dlog('Kapcsolat megszakadt');distoChar=null;distoCmdChar=null;$('#btnDisto').classList.remove('active');if(measureMode)updMeasOv();
+      if(!distoManualOff&&distoReconn<3){distoReconn++;setTimeout(()=>distoReconnect('megszakadt'),1200);}
+    });}
+    distoReconn=0;distoNoResp=0;
     $('#btnDisto').classList.add('active');
     if(measureMode)updMeasOv();
+}
+async function distoReconnect(why){
+  if(!distoDev)return;dlog('Újracsatlakozás ('+why+')…');
+  try{distoManualOff=true;try{if(distoDev.gatt.connected)distoDev.gatt.disconnect();}catch(_){}distoManualOff=false;await distoSetup(distoDev);clearTimeout(measWait);$('#measOv').classList.remove('busy');if(measureMode)$('#moHint').textContent='DISTO újracsatlakozva – koppints a méréshez';}
+  catch(e){distoManualOff=false;dlog('Újracsatlakozás sikertelen: '+errTxt(e));if(measureMode)$('#moHint').textContent='A DISTO kapcsolat elveszett – nyomd meg a DISTO gombot';}
+}
+$('#btnDisto').onclick=async()=>{
+  if(!navigator.bluetooth){alert('Ebben a böngészőben nincs Web Bluetooth. Chrome vagy Edge kell (Windows, Android), iPaden a Bluefy böngésző.');return;}
+  try{
+    const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'DISTO'},{services:[DISTO_SVC]}],optionalServices:[DISTO_SVC]});
+    dlog('Eszköz: '+(dev.name||'(név nélkül)'));distoDev=dev;distoReconn=0;
+    await distoSetup(dev);
   }catch(err){
     dlog('Csatlakozási hiba: '+errTxt(err));
     alert('DISTO csatlakozás sikertelen: '+errTxt(err)+'\n\nEllenőrizd: a műszeren be van-e kapcsolva a Bluetooth, és nincs-e más alkalmazáshoz vagy az iPad Bluetooth-beállításaiban csatlakoztatva.');
