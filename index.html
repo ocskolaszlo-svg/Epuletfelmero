@@ -36,6 +36,13 @@ button{cursor:pointer}
 #toolbar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:5px 7px;background:var(--p);border-bottom:1px solid var(--bd);flex:none;z-index:50}
 .g{display:flex;align-items:center;gap:3px;padding-right:7px;border-right:1px solid var(--bd)}
 .g:last-child{border:0}
+.tb .ic{display:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+body.icons .tb[data-ic] .ic{display:block}
+body.icons .tb[data-ic]{flex-direction:column;gap:1px;padding:3px 5px;min-width:50px;font-size:10px;line-height:1.1;justify-content:center}
+body.icons .tb[data-ic] .lb{max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.icons #btnLevel .lb{max-width:120px}
+body.icons.iconly .tb[data-ic] .lb{display:none}
+body.icons.iconly .tb[data-ic]{min-width:40px}
 .tb{border:1px solid var(--bd);border-radius:4px;background:var(--p2);color:var(--tx);padding:4px 8px;min-height:30px;font-size:12px;display:inline-flex;align-items:center;gap:4px;position:relative}
 .tb:hover{background:#3a3e44}
 .tb.active{background:var(--ac);border-color:#70a7fa;color:#fff}
@@ -212,6 +219,10 @@ textarea{resize:vertical}
         <button data-act="toggleGrid">Rács be/ki</button>
         <button data-act="toggleDim">Kotta be/ki</button>
         <button data-act="view3d">3D nézet</button>
+        <button data-act="tbText">Eszköztár: szöveges</button>
+        <button data-act="tbIcons">Eszköztár: ikon + felirat</button>
+        <button data-act="tbIconly">Eszköztár: csak ikon</button>
+        <hr>
         <button data-act="toggleOverall">Teljes külső méret be/ki</button>
         <button data-act="toggleNotes" id="mnNotes">Kézi jegyzetek: látszanak</button>
       </span>
@@ -237,39 +248,40 @@ textarea{resize:vertical}
 
   <div id="toolbar">
     <div class="g">
-      <button class="tb active" data-tool="select">Kijelölés</button>
-      <button class="tb" data-tool="rect">Téglalap</button>
-      <button class="tb" data-act="polyMeasure" title="Szabálytalan (ferde falú, 5+ sarkú) helyiség: átlók az 1. sarokból + falak sorban">Mért sokszög</button>
-      <button class="tb" data-tool="wall">Fal</button>
-      <button class="tb" id="btnLevel" title="Szintek: új szint, váltás, bázispont, segédkontúr, padlástér metszet">Szint: Földszint ▾</button>
-      <button class="tb" data-tool="pan" title="Vászon mozgatása (egérrel: jobb gomb vagy szóköz + húzás; tableten 2 ujj)">✋ Mozgatás</button>
+      <button class="tb active" data-tool="select" data-ic="select">Kijelölés</button>
+      <button class="tb" data-tool="rect" data-ic="rect">Téglalap</button>
+      <button class="tb" data-act="polyMeasure" data-ic="poly" title="Szabálytalan (ferde falú, 5+ sarkú) helyiség: átlók az 1. sarokból + falak sorban">Mért sokszög</button>
+      <button class="tb" data-tool="wall" data-ic="wall">Fal</button>
+      <button class="tb" id="btnLevel" data-ic="level" title="Szintek: új szint, váltás, bázispont, segédkontúr, padlástér metszet">Szint: Földszint ▾</button>
+      <button class="tb" data-tool="pan" data-ic="pan" title="Vászon mozgatása (egérrel: jobb gomb vagy szóköz + húzás; tableten 2 ujj)">Mozgatás</button>
+      <button class="tb" data-act="view3d" data-ic="3d" title="3D nézet (tető és szintek ki-be kapcsolhatók)">3D</button>
     </div>
     <div class="g">
-      <button id="btnUndo" class="tb" title="Vissza (Ctrl+Z)" disabled>↶ Vissza</button>
-      <button id="btnRedo" class="tb" title="Mégis (Ctrl+Y)" disabled>↷ Mégis</button>
+      <button id="btnUndo" class="tb" data-ic="undo" title="Vissza (Ctrl+Z)" disabled>Vissza</button>
+      <button id="btnRedo" class="tb" data-ic="redo" title="Mégis (Ctrl+Y)" disabled>Mégis</button>
     </div>
     <div class="g">
-      <button class="tb chip" data-pal="Ablak">Ablak</button>
-      <button class="tb chip" data-pal="Ajtó">Ajtó</button>
-      <button class="tb chip" data-pal="Átjáró" title="Szárny nélküli nyílás két helyiség között">Átjáró</button>
-      <button class="tb" data-tool="chim" title="Kémény / kürtő: koppints a helyére a rajzon">Kémény</button>
-      <button class="tb" data-tool="ink" title="Kézi jegyzet tollal / ujjal a rajzra">✎ Jegyzet</button>
-      <button class="tb" id="btnNum" title="Helyiségek újraszámozása: koppints rájuk a kívánt sorrendben">№ Számozás</button>
-      <span class="pop-wrap">
+      <button class="tb chip" data-pal="Ablak" data-ic="win">Ablak</button>
+      <button class="tb chip" data-pal="Ajtó" data-ic="door">Ajtó</button>
+      <button class="tb chip" data-pal="Átjáró" data-ic="pass" title="Szárny nélküli nyílás két helyiség között">Átjáró</button>
+      <button class="tb" data-tool="chim" data-ic="chim" title="Kémény / kürtő: koppints a helyére a rajzon">Kémény</button>
+      <button class="tb" data-tool="ink" data-ic="ink" title="Kézi jegyzet tollal / ujjal a rajzra">Jegyzet</button>
+      <button class="tb" id="btnNum" data-ic="num" title="Helyiségek újraszámozása: koppints rájuk a kívánt sorrendben">Számozás</button>
+      <span class="pop-wrap"><button class="tb catBtn" data-cat="func" data-ic="func" title="Helyiség funkciója/neve (pl. konyha, WC) – kiválasztás után koppints a helyiségekre">Helyiség ▾</button><div class="pop" data-catpop="func"></div></span>
+      <span class="pop-wrap" style="display:none">
         <button id="btnFreqOp" class="tb" title="Gyakori / előző nyílászárók">☰</button>
         <div id="popFreqOp" class="pop"></div>
       </span>
     </div>
     <div class="g">
-      <span class="pop-wrap"><button class="tb catBtn" data-cat="floor" title="Padló típusa (kiválasztás után koppints a helyiségre)">Padló ▾</button><div class="pop" data-catpop="floor"></div></span>
-      <span class="pop-wrap"><button class="tb catBtn" data-cat="slab" title="Födém típusa (kiválasztás után koppints a helyiségre)">Födém ▾</button><div class="pop" data-catpop="slab"></div></span>
+      <span class="pop-wrap"><button class="tb catBtn" data-cat="floor" data-ic="floor" title="Padló típusa (kiválasztás után koppints a helyiségre)">Padló ▾</button><div class="pop" data-catpop="floor"></div></span>
+      <span class="pop-wrap"><button class="tb catBtn" data-cat="slab" data-ic="slab" title="Födém típusa (kiválasztás után koppints a helyiségre)">Födém ▾</button><div class="pop" data-catpop="slab"></div></span>
     </div>
     <div class="g">
-      <span class="pop-wrap"><button class="tb catBtn" data-cat="heat" title="Fűtés (kiválasztás után koppints a helyiségre, vagy: Összes helyiség)">Fűtés ▾</button><div class="pop" data-catpop="heat"></div></span>
-      <span class="pop-wrap"><button class="tb catBtn" data-cat="dhw" title="Használati melegvíz">HMV ▾</button><div class="pop" data-catpop="dhw"></div></span>
-      <span class="pop-wrap"><button class="tb catBtn" data-cat="light" title="Világítás">Világítás ▾</button><div class="pop" data-catpop="light"></div></span>
-      <span class="pop-wrap"><button class="tb catBtn" data-cat="ren" title="Megújuló energia">Megújuló ▾</button><div class="pop" data-catpop="ren"></div></span>
-      <span class="pop-wrap"><button class="tb catBtn" data-cat="func" title="Helyiség funkciója/neve (pl. konyha, WC) – kiválasztás után koppints a helyiségekre">Helyiség ▾</button><div class="pop" data-catpop="func"></div></span>
+      <span class="pop-wrap"><button class="tb catBtn" data-cat="heat" data-ic="heat" title="Fűtés (kiválasztás után koppints a helyiségre, vagy: Összes helyiség)">Fűtés ▾</button><div class="pop" data-catpop="heat"></div></span>
+      <span class="pop-wrap"><button class="tb catBtn" data-cat="dhw" data-ic="dhw" title="Használati melegvíz">HMV ▾</button><div class="pop" data-catpop="dhw"></div></span>
+      <span class="pop-wrap"><button class="tb catBtn" data-cat="light" data-ic="light" title="Világítás">Világítás ▾</button><div class="pop" data-catpop="light"></div></span>
+      <span class="pop-wrap"><button class="tb catBtn" data-cat="ren" data-ic="ren" title="Megújuló energia">Megújuló ▾</button><div class="pop" data-catpop="ren"></div></span>
     </div>
     <div class="g">
       <label class="chk" title="Falak többes kijelölése koppintással (tableten a Ctrl helyett)"><input id="chkMulti" type="checkbox">Többes</label>
@@ -286,10 +298,10 @@ textarea{resize:vertical}
       <label class="chk"><input id="chkDim" type="checkbox" checked>Kotta</label>
     </div>
     <div class="g">
-      <input id="distVal" class="fld" type="number" step="0.01" min="0" placeholder="m">
-      <button id="btnDisto" class="tb" title="Leica DISTO Bluetooth csatlakoztatása (app/BLE mód)">DISTO</button>
-      <button id="btnMeas" class="tb" title="Mérés mód: piros képernyő, érintésre a DISTO mér, az érték az aktív méretmezőbe kerül">🔴 Mérés</button>
-      <button id="btnApplyDist" class="tb" title="Következő fal hossza">Mérés→fal</button>
+      <input id="distVal" class="fld" type="number" step="0.01" min="0" placeholder="m" style="display:none">
+      <button id="btnDisto" class="tb" data-ic="disto" title="Leica DISTO Bluetooth csatlakoztatása (app/BLE mód)">DISTO</button>
+      <button id="btnMeas" class="tb" data-ic="meas" title="Mérés mód: piros képernyő, érintésre a DISTO mér, az érték az aktív méretmezőbe kerül">Mérés</button>
+      <button id="btnApplyDist" class="tb" style="display:none" title="Következő fal hossza">Mérés→fal</button>
     </div>
   </div>
 
@@ -1070,6 +1082,27 @@ function onGrade(r){
   const c=roomCenter(r);
   return !lower.some(lo=>S.rooms.some(x=>lvlOf(x)===lo.id&&ptInRoom(c.x-l.bx+lo.bx,c.y-l.by+lo.by,x)));
 }
+/* ===== Fal kettévágása: a vágás helye bármelyik végtől mérve, előnézettel ===== */
+let splitMark=null;
+function openSplitModal(w){
+  const L=wLen(w),m=$('#modal');
+  m.innerHTML=`<h3><span>Fal kettévágása</span><button class="btn" id="mClose">✕</button></h3>
+    <p class="muted">A fal teljes hossza <b>${hu(L,2,true)} m</b>. Add meg (vagy mérd le DISTO-val), milyen messze van a töréspont a fal egyik végétől. A rajzon a narancs pont mutatja a helyét – az ablakot a címsoránál félrehúzhatod.</p>
+    <div class="row"><label>Mérve a fal…</label><select id="spEnd"><option value="0">${endWord(w,false)} végétől</option><option value="1">${endWord(w,true)} végétől</option></select></div>
+    <div class="row"><label>Távolság (m)</label><input id="spA" data-disto type="text" inputmode="none" autocomplete="off" value="${hu(L/2,2,true)}"></div>
+    <div class="row muted" id="spInfo"></div>
+    <div class="row"><button class="btn" data-sp="0.25">¼</button><button class="btn" data-sp="0.333">⅓</button><button class="btn" data-sp="0.5">½</button><button class="btn" data-sp="0.667">⅔</button><button class="btn" data-sp="0.75">¾</button></div>
+    <div class="row"><button class="btn pri" id="mOk">Kettévágás</button><button class="btn" id="mCancel">Mégse</button></div>`;
+  $('#modalWrap').classList.add('open');
+  const close=()=>{$('#modalWrap').classList.remove('open');splitMark=null;render();};
+  const cut=()=>{const v=pf($('#spA').value);if(!(v>0.05&&v<L-0.05))return null;return $('#spEnd').value==='1'?L-v:v;};
+  const upd=()=>{const a=cut();if(a==null){$('#spInfo').textContent='A töréspont a fal két vége közé essen.';splitMark=null;}else{$('#spInfo').innerHTML=`Két szakasz: <b>${hu(a,2,true)} m</b> + <b>${hu(L-a,2,true)} m</b>`;splitMark=wPtAt(w,a/L);}render();};
+  $('#spA').addEventListener('input',upd);$('#spA').addEventListener('change',upd);$('#spEnd').onchange=upd;
+  m.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{const f=+b.dataset.sp;$('#spA').value=hu(L*f,2,true);upd();});
+  $('#mClose').onclick=close;$('#mCancel').onclick=close;
+  $('#mOk').onclick=()=>{const a=cut();if(a==null){alert('A töréspont a fal két vége közé essen.');return;}snapshot();splitWall(w,a);save();close();panel();};
+  upd();
+}
 /* ===== Sarok letörése ===== */
 function chainNeighbors(w){
   const ws=roomWalls(S.rooms.find(r=>r.id===w.roomId)||{id:w.roomId}),i=ws.indexOf(w),n=ws.length;
@@ -1371,7 +1404,11 @@ function levelState(lid){
 }
 function withLevel(lid,fn){S_FULL=S;S=levelState(lid);try{return fn();}finally{S=S_FULL;S_FULL=null;}}
 function setLevel(id){if(S.curLevel===id)return;S.curLevel=id;draft=[];guides=[];updateLevelBtn();save();}
-function updateLevelBtn(){const b=$('#btnLevel');if(b)b.textContent=`Szint: ${curLvl().name} ▾`;}
+const TB_IC={"select": "<path d=\"M6 3l12 8-5.5 1.3L9.5 18z\"/>", "rect": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"14\"/>", "poly": "<path d=\"M4 19l1.5-11L13 4l7 6-4 9z\"/><path d=\"M4 19L13 4M4 19l16-9\" stroke-dasharray=\"2 2\" stroke-width=\"1.2\"/>", "wall": "<path d=\"M3 17L21 7\" stroke-width=\"4.5\"/>", "level": "<path d=\"M12 3l9 5-9 5-9-5z\"/><path d=\"M3 13l9 5 9-5\"/>", "pan": "<path d=\"M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3\"/>", "3d": "<path d=\"M12 3l8 4.5v9L12 21l-8-4.5v-9z\"/><path d=\"M12 12l8-4.5M12 12v9M12 12L4 7.5\"/>", "undo": "<path d=\"M9 13L4 8l5-5\"/><path d=\"M4 8h10a6 6 0 010 12h-4\"/>", "redo": "<path d=\"M15 13l5-5-5-5\"/><path d=\"M20 8H10a6 6 0 000 12h4\"/>", "win": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\"/><path d=\"M12 4v16M4 12h16\"/>", "door": "<path d=\"M4 21h16\"/><path d=\"M6 21V5l9-2v18\"/><circle cx=\"12.5\" cy=\"12\" r=\"0.9\" fill=\"currentColor\"/>", "pass": "<path d=\"M4 21V5h4M20 21V5h-4\"/><path d=\"M8 5h8\" stroke-dasharray=\"2 2\"/>", "chim": "<path d=\"M7 21V9h10v12\"/><path d=\"M5 9h14\"/><path d=\"M10 6c0-2 3-1 3-3\" stroke-width=\"1.3\"/>", "ink": "<path d=\"M4 20l4-1 11-11-3-3L5 16z\"/><path d=\"M14 7l3 3\"/>", "num": "<text x=\"12\" y=\"17\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"currentColor\" stroke=\"none\">№</text>", "func": "<path d=\"M3 12V4h8l10 10-8 8z\"/><circle cx=\"7.5\" cy=\"8\" r=\"1.4\"/>", "floor": "<path d=\"M3 18h18\"/><path d=\"M4 14l4 4M9 14l4 4M14 14l4 4M19 14l2 2\" stroke-width=\"1.3\"/>", "slab": "<rect x=\"3\" y=\"9\" width=\"18\" height=\"6\"/><path d=\"M6 9l3 6M11 9l3 6M16 9l3 6\" stroke-width=\"1.2\"/>", "heat": "<path d=\"M6 5v14M10 5v14M14 5v14M18 5v14M4 8h16M4 16h16\"/>", "dhw": "<path d=\"M12 3c4 5 6 8 6 11a6 6 0 01-12 0c0-3 2-6 6-11z\"/>", "light": "<path d=\"M9 18h6M10 21h4\"/><path d=\"M12 3a6 6 0 00-4 10.5c1 1 1 2 1 3.5h6c0-1.5 0-2.5 1-3.5A6 6 0 0012 3z\"/>", "ren": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2\"/>", "disto": "<rect x=\"8\" y=\"5\" width=\"8\" height=\"16\" rx=\"2\"/><circle cx=\"12\" cy=\"15\" r=\"1.6\"/><path d=\"M12 5V1\" stroke=\"#ef4444\"/>", "meas": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\" fill=\"#ef4444\" stroke=\"none\"/>"};
+function decorateTb(b){const k=b.dataset.ic;if(!k||!TB_IC[k])return;let lb=b.querySelector('.lb');if(lb&&b.querySelector('.ic'))return;const t=b.textContent.trim();
+  b.innerHTML=`<svg class="ic" viewBox="0 0 24 24">${TB_IC[k]}</svg><span class="lb">${esc(t)}</span>`;}
+function setTbMode(m){document.body.classList.toggle('icons',m!=='text');document.body.classList.toggle('iconly',m==='iconly');try{localStorage.setItem('ef_tb',m);}catch(e){}}
+function updateLevelBtn(){const b=$('#btnLevel');if(!b)return;const t=`Szint: ${curLvl().name} ▾`,lb=b.querySelector('.lb');if(lb)lb.textContent=t;else b.textContent=t;}
 function setTool(t){
   tool=t;draft=[];guides=[];hoverPt=null;cadPt=null;
   const ib=$('#inkBanner');if(ib)ib.classList.toggle('on',t==='ink');if(t==='ink'){inkErase=false;updInkBanner();if(S.b.hideNotes){S.b.hideNotes=false;}}
@@ -2094,6 +2131,7 @@ function render(targetSvg=svg,isPrint=false){
 
   drawChims(targetSvg,isPrint,px);
   drawNotes(targetSvg,isPrint,px);
+  if(!isPrint&&splitMark){el('circle',{cx:splitMark.x,cy:splitMark.y,r:px*9,fill:'#f59e0b',stroke:'#fff','stroke-width':px*2},targetSvg);const t=el('text',{x:splitMark.x,y:splitMark.y+px*4,'text-anchor':'middle','font-size':px*11,fill:'#111','font-weight':700},targetSvg);t.textContent='✂';}
   if(!isPrint&&geoMark)geoMark.forEach((c,i)=>{el('circle',{cx:c.x,cy:c.y,r:px*(i?7:9),fill:i?'#334155':'#f59e0b',stroke:'#fff','stroke-width':px*1.5},targetSvg);const t=el('text',{x:c.x,y:c.y+px*4,'text-anchor':'middle','font-size':px*11,'font-weight':700,fill:'#fff'},targetSvg);t.textContent=i+1;});
   // Openings
   const gO=el('g',{},targetSvg);
@@ -2285,9 +2323,12 @@ function renderDimensions(targetSvg,px,isPrint,rel){
     const s=roomSign(r.id),done=new Set();
     const key=w=>{let a=Math.round(wAng(w)*180/Math.PI);a=((a%180)+180)%180;return a+'|'+r2(wLen(w));};
     const ext=ws.filter(w=>!rel.partOf.has(w)),int=ws.filter(w=>rel.partOf.has(w));
+    // falanként ellenőrizzük, melyik oldalon van a helyiség (fallánccal mért, fordított irányú szakasznál a kotta különben átfordulna)
+    const poly=roomPoly(r),inSg=w=>{const L=wLen(w)||1,m=wPtAt(w,0.5),ix=s*(w.y2-w.y1)/L,iy=-s*(w.x2-w.x1)/L,e=Math.min(0.08,L/4);
+      const a=ptInPoly(poly,m.x+ix*e,m.y+iy*e),b=ptInPoly(poly,m.x-ix*e,m.y-iy*e);return a===b?1:(a?1:-1);};
     // külső falak: a kotta az épületen kívül, a falvastagságon túl
     ext.forEach(w=>{
-      const L=wLen(w),nx=-s*(w.y2-w.y1)/L,ny=s*(w.x2-w.x1)/L;
+      const L=wLen(w),k=inSg(w),nx=-k*s*(w.y2-w.y1)/L,ny=k*s*(w.x2-w.x1)/L;
       let off=thOf(w)+(w.eps||0)+gap;
       if(w.sag&&w.sag*s>0)off+=Math.abs(w.sag);
       dimLine(w,nx,ny,off,thOf(w)+(w.eps||0)+0.05);
@@ -2296,7 +2337,7 @@ function renderDimensions(targetSvg,px,isPrint,rel){
     // belső (közös) falak: a helyiségen belül, ha a méret máshol még nem szerepel
     int.forEach(w=>{
       if(done.has(key(w)))return;
-      const L=wLen(w),nx=s*(w.y2-w.y1)/L,ny=-s*(w.x2-w.x1)/L;
+      const L=wLen(w),k=inSg(w),nx=k*s*(w.y2-w.y1)/L,ny=-k*s*(w.x2-w.x1)/L;
       let off=isPrint?0.26:Math.max(0.2,px*15);
       if(w.sag&&w.sag*s<0)off+=Math.abs(w.sag);
       dimLine(w,nx,ny,off,0);
@@ -2904,11 +2945,7 @@ function panel(){
     };
     $('#wApply').onclick=applyW;
     if($('#wCham'))$('#wCham').onclick=()=>openChamferModal(ws[0]);
-    if($('#wSplit'))$('#wSplit').onclick=()=>{
-      const w=ws[0],L=wLen(w),v=prompt(`Az első szakasz hossza (m)? A fal teljes hossza: ${hu(L,2,true)} m (a kezdőponttól mérve)`,r2(L/2));
-      if(v===null)return;const a=pf(v);if(!(a>0.05&&a<L-0.05)){alert('A vágás helye a fal két vége közé essen.');return;}
-      snapshot();splitWall(w,a);save();render();panel();
-    };
+    if($('#wSplit'))$('#wSplit').onclick=()=>openSplitModal(ws[0]);
     if($('#wAlign'))$('#wAlign').onclick=()=>{snapshot();if(alignFacades(ws)){save();render();panel();}else undoStack.pop(),updateUndoBtns();};
     p.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{$('#wTh').value=b.dataset.th;applyW();});
     if($('#wLen'))$('#wLen').onchange=e=>{
@@ -3579,6 +3616,7 @@ const acts={
   defTh38(){S.b.defTh=0.38;save();updateTopInfo();},
   toggleOverall(){showOverall=!showOverall;render();},
   view3d(){open3D();},
+  tbText(){setTbMode('text');},tbIcons(){setTbMode('icons');},tbIconly(){setTbMode('iconly');},
   polyMeasure(){openPolyMeasureModal();},
   toggleNotes(){S.b.hideNotes=!S.b.hideNotes;save();render();const m=$('#mnNotes');if(m)m.textContent='Kézi jegyzetek: '+(S.b.hideNotes?'rejtve':'látszanak');},
   selExt(){selWalls=new Set(exteriorWalls().map(w=>w.id));selRoom=null;selOp=null;tab='props';syncTabs();render();panel();},
@@ -3861,6 +3899,7 @@ window.addEventListener('resize',()=>render());
 try{fitFlexRooms();}catch(e){}
 // internet nélküli működés, ha webcímről (HTTPS) fut – pl. GitHub Pages + Bluefy
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+$$('#toolbar .tb[data-ic]').forEach(decorateTb);(()=>{let m='text';try{m=localStorage.getItem('ef_tb')||'text';}catch(e){}setTbMode(m);})();
 updateTopInfo();updateUndoBtns();updateLevelBtn();render();panel();
 function updExpIntLbl(){const m=$('#mnExpInt');if(m)m.textContent='Belső szerkezetek exportja: '+(S.b.expInt===false?'ki':'be');}
 updExpIntLbl();updBeepLbl();
