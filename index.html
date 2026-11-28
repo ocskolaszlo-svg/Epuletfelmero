@@ -1382,14 +1382,15 @@ function splitEnd(ok){
 }
 // két egy vonalba eső, egymáshoz csatlakozó falszakasz egyesítése (a kettévágás visszacsinálása)
 function mergeNeighbor(w){
-  const G=wGeo(w),col=v=>{const V=wGeo(v);return Math.abs(G.u.x*V.u.y-G.u.y*V.u.x)<0.003&&G.u.x*V.u.x+G.u.y*V.u.y>0;};
+  const G=wGeo(w),col=v=>{const V=wGeo(v);return Math.abs(G.u.x*V.u.y-G.u.y*V.u.x)<0.01&&G.u.x*V.u.x+G.u.y*V.u.y>0;};
   const same=S.walls.filter(v=>v!==w&&v.roomId===w.roomId&&!v.sag&&!w.sag);
-  const nx=same.find(v=>Math.hypot(v.x1-w.x2,v.y1-w.y2)<0.01&&col(v)),pv=same.find(v=>Math.hypot(v.x2-w.x1,v.y2-w.y1)<0.01&&col(v));
+  const nx=same.find(v=>Math.hypot(v.x1-w.x2,v.y1-w.y2)<0.02&&col(v)),pv=same.find(v=>Math.hypot(v.x2-w.x1,v.y2-w.y1)<0.02&&col(v));
   return nx?{a:w,b:nx}:pv?{a:pv,b:w}:null;
 }
 function mergeWalls(a,b){
   const La=wLen(a),Lb=wLen(b),L=La+Lb;
   S.openings.forEach(o=>{if(o.wallId===a.id)o.pos=o.pos*La/L;else if(o.wallId===b.id){o.wallId=a.id;o.pos=(La+o.pos*Lb)/L;}});
+  if(thOf(b)>thOf(a))a.th=b.th;if(!a.mat&&b.mat)a.mat=b.mat;
   a.x2=b.x2;a.y2=b.y2;S.walls.splice(S.walls.indexOf(b),1);selWalls.clear();selWalls.add(a.id);
 }
 /* ===== Sarok letörése ===== */
@@ -3216,7 +3217,7 @@ function panel(){
       <div class="row"><label>EPS sziget. (m)</label><input id="wEps" type="number" step="0.01" value="${w0.eps||0}"></div>
       ${ws.length===1?`<div class="row"><label>Ívbelógás (m)</label><input id="wSag" type="number" step="0.05" value="${w0.sag||0}"></div>`:''}
       <div class="row"><button class="btn pri" id="wApply">Alkalmaz</button><button class="btn dan" id="wDel">Fal törlése</button></div>
-      ${ws.length===2?`<div class="row"><button class="btn" id="wFit" title="Mindkét falat a metszéspontjukig hosszabbítja vagy rövidíti">Sarok illesztése</button></div><p class="muted">Nyitott vagy túlnyúló sarok: a két fal a közös metszéspontjukban találkozik.</p>`:''}
+      ${ws.length===2?`<div class="row"><button class="btn" id="wFit" title="Mindkét falat a metszéspontjukig hosszabbítja vagy rövidíti">Sarok illesztése</button>${(m=>m&&(m.b===ws[1]||m.a===ws[1]))(mergeNeighbor(ws[0]))?'<button class="btn" id="wMerge2">Egyesítés</button>':''}</div><p class="muted">Nyitott vagy túlnyúló sarok: a két fal a közös metszéspontjukban találkozik.</p>`:''}
       ${ws.length===1?`<div class="row"><button class="btn" id="wSplit">Fal kettévágása…</button><button class="btn" id="wCham">Sarok letörése…</button>${mergeNeighbor(ws[0])?'<button class="btn" id="wMerge" title="Az egy vonalba eső szomszéd szakasszal egy fallá (kettévágás visszacsinálása)">Egyesítés</button>':''}</div><p class="muted">Pl. ha egy falszakasz egy része külső (30), a többi válaszfal (12): vágd ketté, és a két részt külön vastagíthatod.</p>`:''}
       ${ws.length>=2?`<div class="row"><button class="btn" id="wAlign">Külső síkok egy vonalba</button></div><p class="muted">Pl. két helyiség déli falát jelöld ki (keret vagy Ctrl+koppintás): a külső síkjuk egy vonalba kerül, és ez később is megmarad.</p>`:''}</div>`;
   }
@@ -3258,6 +3259,7 @@ function panel(){
     };
     $('#wApply').onclick=applyW;
     if($('#wCham'))$('#wCham').onclick=()=>openChamferModal(ws[0]);
+    if($('#wMerge2'))$('#wMerge2').onclick=()=>{const m=mergeNeighbor(ws[0]);if(!m)return;snapshot();mergeWalls(m.a,m.b);save();render();panel();};
     if($('#wFit'))$('#wFit').onclick=()=>{snapshot();const e=cornerFit(ws[0],ws[1]);if(e){undoStack.pop();updateUndoBtns();alert(e);return;}save();render();panel();};
     if($('#wMerge'))$('#wMerge').onclick=()=>{const m=mergeNeighbor(ws[0]);if(!m)return;snapshot();mergeWalls(m.a,m.b);save();render();panel();};
     if($('#wSplit'))$('#wSplit').onclick=()=>openSplitModal(ws[0]);
