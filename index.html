@@ -73,6 +73,10 @@ body.icons.iconly .tb[data-ic]{min-width:40px}
 #northArr svg{width:40px;height:40px;transition:transform .2s}
 #bgBanner{display:none;position:absolute;left:50%;bottom:44px;transform:translateX(-50%);z-index:7;background:#0c4a6ef0;border:1px solid #38bdf8;border-radius:8px;padding:6px 8px;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;color:#fff;max-width:96%}
 #bgBanner.on{display:flex}
+#splitBanner{display:none;position:absolute;left:50%;bottom:44px;transform:translateX(-50%);z-index:7;background:#431407f0;border:1px solid #fb923c;border-radius:8px;padding:6px 8px;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;color:#fff;max-width:96%}
+#splitBanner.on{display:flex}
+#splitBanner button{background:#334155;color:#fff;border:1px solid #64748b;border-radius:6px;padding:5px 8px;min-width:36px}
+#splitBanner button.pri{background:#ea580c;border-color:#fdba74}
 #bgBanner button{background:#334155;color:#fff;border:1px solid #64748b;border-radius:6px;padding:5px 8px;min-width:36px}
 #bgBanner button.pri{background:#2563eb;border-color:#93c5fd}
 #bgBanner input[type=range]{width:90px}
@@ -211,6 +215,7 @@ textarea{resize:vertical}
         <button data-act="selAll">Összes fal kijelölése</button>
         <hr>
         <button data-act="clearPins">Homlokzat-igazítások törlése</button>
+        <button data-act="check">Ellenőrzés (hiányzó adatok, hibák)</button>
         <button data-act="cleanup">Rajz tisztítása (dupla falak törlése)</button>
       </span>
     </span>
@@ -259,8 +264,10 @@ textarea{resize:vertical}
       <button class="tb" data-tool="rect" data-ic="rect">Téglalap</button>
       <button class="tb" data-act="polyMeasure" data-ic="poly" title="Szabálytalan (ferde falú, 5+ sarkú) helyiség: átlók az 1. sarokból + falak sorban">Mért sokszög</button>
       <button class="tb" data-tool="wall" data-ic="wall">Fal</button>
+      <button class="tb" data-tool="fill" data-ic="fill" title="Közrezárt helyiség: koppints a szomszéd helyiségek közötti üres területre (pl. előszoba, közlekedő)">Közrezárt</button>
       <button class="tb" id="btnLevel" data-ic="level" title="Szintek: új szint, váltás, bázispont, segédkontúr, padlástér metszet">Szint: Földszint ▾</button>
       <button class="tb" data-tool="pan" data-ic="pan" title="Vászon mozgatása (egérrel: jobb gomb vagy szóköz + húzás; tableten 2 ujj)">Mozgatás</button>
+      <button class="tb" data-act="check" data-ic="check" title="Ellenőrzés: hiányzó adatok, nyitott helyiségek, egymást fedő falak">Ellenőrzés</button>
       <button class="tb" data-act="view3d" data-ic="3d" title="3D nézet (tető és szintek ki-be kapcsolhatók)">3D</button>
     </div>
     <div class="g">
@@ -325,7 +332,11 @@ textarea{resize:vertical}
         <span>Forgatás <b id="bgRotV">0°</b></span><button data-bgr="-1">↺1°</button><button data-bgr="-0.2">↺0,2°</button><button data-bgr="0.2">↻0,2°</button><button data-bgr="1">↻1°</button>
         <span>Méret</span><button data-bgs="0.9">−−</button><button data-bgs="0.98">−</button><button data-bgs="1.02">+</button><button data-bgs="1.1">++</button>
         <input id="bgOp" type="range" min="0.15" max="0.95" step="0.05" title="Átlátszóság">
-        <button id="bgTake" class="pri">Tájolás átvétele: <span id="bgOriV">0°</span></button><button id="bgDone">✓ Kész</button></div>
+        <button id="bgTouch" title="Két ujjas mozdulat: a képet forgatja/nagyítja, vagy a nézetet">✌ kép</button><button id="bgTake" class="pri">Tájolás átvétele: <span id="bgOriV">0°</span></button><button id="bgDone">✓ Kész</button></div>
+      <div id="splitBanner"><b>✂ Kettévágás</b><span id="spInfo"></span>
+        <button id="spPrev" title="Előző csatlakozási pont">⇤</button><button data-spn="-0.01">−1 cm</button><button data-spn="0.01">+1 cm</button><button id="spNext" title="Következő csatlakozási pont">⇥</button>
+        <input id="spA" data-disto type="text" inputmode="none" autocomplete="off" style="width:78px"><button id="spEndB"></button>
+        <button id="spOk" class="pri">Vágás</button><button id="spNo">Mégse</button></div>
       <div id="moveBanner"><span id="moveTxt">✥ Mozgatás</span><button id="moveDone">✓ Kész</button></div>
       <div id="inkBanner"><span>✎ Jegyzet</span><button data-ink="#ef4444" style="background:#ef4444">&nbsp;</button><button data-ink="#3b82f6" style="background:#3b82f6">&nbsp;</button><button data-ink="#22c55e" style="background:#22c55e">&nbsp;</button><button data-ink="#111827" style="background:#e5e7eb;color:#111">&nbsp;</button><button id="inkErase">Radír</button><button id="inkUndo">↶</button><button id="inkDone">Kész</button></div>
       <div id="numBanner"><span id="numTxt"></span><button id="numUndo">↶</button><button id="numStop">Kész</button></div>
@@ -1096,7 +1107,7 @@ function onGrade(r){
   return !lower.some(lo=>S.rooms.some(x=>lvlOf(x)===lo.id&&ptInRoom(c.x-l.bx+lo.bx,c.y-l.by+lo.by,x)));
 }
 /* ===== Tájolás: északi nyíl, beállító ablak, műholdkép a rajz alatt ===== */
-let bgAdjust=false,bgCache={pid:null,src:null};
+let bgTouchImg=true,bgAdjust=false,bgCache={pid:null,src:null};
 function bgKey(){return 'ef_bg_'+curPid;}
 function bgSrc(){if(bgCache.pid!==curPid){let s=null;try{s=localStorage.getItem(bgKey());}catch(e){}bgCache={pid:curPid,src:s};}return bgCache.src;}
 function normOri(v){return Math.round((((+v||0)%360)+360)%360*10)/10;}
@@ -1168,26 +1179,218 @@ function gpsFetch(){
   },err=>{const t={1:'nincs engedély (Beállítások → Adatvédelem → Helymeghatározás → Bluefy)',2:'nem elérhető',3:'időtúllépés'}[err.code]||err.message;const el=$('#bGpsInfo');if(el)el.textContent='Nem sikerült: '+t;},{enableHighAccuracy:true,timeout:20000,maximumAge:60000});
 }
 
-/* ===== Fal kettévágása: a vágás helye bármelyik végtől mérve, előnézettel ===== */
-let splitMark=null;
-function openSplitModal(w){
-  const L=wLen(w),m=$('#modal');
-  m.innerHTML=`<h3><span>Fal kettévágása</span><button class="btn" id="mClose">✕</button></h3>
-    <p class="muted">A fal teljes hossza <b>${hu(L,2,true)} m</b>. Add meg (vagy mérd le DISTO-val), milyen messze van a töréspont a fal egyik végétől. A rajzon a narancs pont mutatja a helyét – az ablakot a címsoránál félrehúzhatod.</p>
-    <div class="row"><label>Mérve a fal…</label><select id="spEnd"><option value="0">${endWord(w,false)} végétől</option><option value="1">${endWord(w,true)} végétől</option></select></div>
-    <div class="row"><label>Távolság (m)</label><input id="spA" data-disto type="text" inputmode="none" autocomplete="off" value="${hu(L/2,2,true)}"></div>
-    <div class="row muted" id="spInfo"></div>
-    <div class="row"><button class="btn" data-sp="0.25">¼</button><button class="btn" data-sp="0.333">⅓</button><button class="btn" data-sp="0.5">½</button><button class="btn" data-sp="0.667">⅔</button><button class="btn" data-sp="0.75">¾</button></div>
-    <div class="row"><button class="btn pri" id="mOk">Kettévágás</button><button class="btn" id="mCancel">Mégse</button></div>`;
+/* ===== Ellenőrzés: hiányok és hibák listája még a helyszínen ===== */
+function runChecks(){
+  const out=[],add=(sev,txt,go)=>out.push({sev,txt,go});
+  const b=S.b;
+  if(!b.addr)add(1,'Nincs megadva az ingatlan címe',{tab:'building'});
+  if(b.lat==null||b.lon==null)add(2,'Nincs GPS-hely (Épület fül → 📍)',{tab:'building'});
+  if(!+b.orient)add(2,'A tájolás 0° – ha nem ez a valós, állítsd be (🧭)',{orient:1});
+  const zOf=l=>levelZ(l),topZ=Math.max(...S.levels.filter(l=>S.rooms.some(r=>lvlOf(r)===l.id)).map(zOf));
+  S.levels.forEach(l=>{
+    const rs=S.rooms.filter(r=>lvlOf(r)===l.id);
+    if(/padl|tetőt|tetot/i.test(l.name)&&rs.length&&!l.section)add(2,`${l.name}: nincs padlástér-metszet (ferde tető, 1,90 m alatti rész)`,{level:l.id});
+    rs.forEach(r=>{
+      const ws=roomWalls(r),nm=`${l.name} · ${roomNo(r)}. ${r.name}`,go={room:r.id,level:l.id};
+      if(ws.length<3)add(0,`${nm}: kevesebb mint 3 fal`,go);
+      else if(ws.some((w,i)=>{const v=ws[(i+1)%ws.length];return Math.hypot(w.x2-v.x1,w.y2-v.y1)>0.02;}))add(0,`${nm}: a helyiség nincs bezárva (rés a falak között)`,go);
+      const A=roomArea(r);if(A<0.5)add(0,`${nm}: nagyon kicsi terület (${hu(A,2,true)} m²)`,go);
+      if(DEF_NAME.test(r.name))add(1,`${nm}: nincs megadva a funkció / név`,go);
+      if(r.type==='Kültér')return;
+      const h=rH(r);if(h<1.8||h>5)add(1,`${nm}: szokatlan belmagasság (${hu(h)} m)`,go);
+      if(onGrade(r)&&!r.floor)add(1,`${nm}: talajon fekvő padló – nincs megadva a padló típusa`,go);
+      if(!r.slab&&zOf(l)>=topZ-0.01&&!levelSec(l.id))add(1,`${nm}: legfelső szint – nincs megadva a födém típusa`,go);
+      if(r.type==='Fűtött'&&!getV(r,'heat'))add(2,`${nm}: fűtött, de nincs megadva a fűtés`,go);
+      // egymást fedő falak ugyanabban a helyiségben
+      for(let i=0;i<ws.length;i++)for(let j=i+1;j<ws.length;j++){const a=ws[i],c=ws[j],G=wGeo(a),H=wGeo(c);
+        if(Math.abs(G.u.x*H.u.y-G.u.y*H.u.x)>0.01)continue;if(Math.abs((c.x1-a.x1)*G.n.x+(c.y1-a.y1)*G.n.y)>0.02)continue;
+        const t1=(c.x1-a.x1)*G.u.x+(c.y1-a.y1)*G.u.y,t2=(c.x2-a.x1)*G.u.x+(c.y2-a.y1)*G.u.y,ov=Math.min(G.L,Math.max(t1,t2))-Math.max(0,Math.min(t1,t2));
+        if(ov>0.05){add(0,`${nm}: két fal fedi egymást (${hu(ov,2,true)} m) – Szerkesztés → Rajz tisztítása`,{wall:a.id,level:l.id});i=ws.length;break;}}
+      // egymásra rajzolt helyiségek
+      const c=roomCenter(r);S.rooms.forEach(o=>{if(o!==r&&lvlOf(o)===l.id&&S.rooms.indexOf(o)>S.rooms.indexOf(r)&&ptInRoom(c.x,c.y,o))add(0,`${nm}: egy másik helyiségbe (${roomNo(o)}. ${o.name}) lóg bele`,go);});
+    });
+  });
+  S.openings.forEach(o=>{
+    const w=S.walls.find(x=>x.id===o.wallId);if(!w){add(1,`Nyílászáró fal nélkül (${o.type})`,null);return;}
+    const r=S.rooms.find(x=>x.id===w.roomId),l=S.levels.find(x=>x.id===lvlOf(r)),nm=`${l?l.name+' · ':''}${roomNo(r)}. ${r.name}: ${o.type}`;
+    if(!(o.ow>0)||!(o.oh>0))add(0,`${nm} – hiányzó méret`,{op:o.id,level:lvlOf(r)});
+    else if(o.type!=='Átjáró'&&!o.alt)add(2,`${nm} ${o.ow}×${o.oh} – nincs megadva az anyaga/altípusa`,{op:o.id,level:lvlOf(r)});
+  });
+  return out.sort((a,c)=>a.sev-c.sev);
+}
+function openCheckModal(){
+  const L=runChecks(),m=$('#modal');m.classList.add('wide');
+  const ic=['⛔','⚠️','ℹ️'],col=['#f87171','#fbbf24','#93c5fd'],cnt=k=>L.filter(x=>x.sev===k).length;
+  m.innerHTML=`<h3><span>Ellenőrzés</span><button class="btn" id="mClose">✕</button></h3>
+    <p class="muted">${L.length?`⛔ ${cnt(0)} hiba · ⚠️ ${cnt(1)} hiányzó adat · ℹ️ ${cnt(2)} javaslat – koppints egy sorra, és odaugrik.`:'✅ Nem találtam hibát vagy hiányzó adatot.'}</p>
+    <div style="max-height:60vh;overflow:auto">${L.map((x,i)=>`<div class="chkrow" data-i="${i}" style="display:flex;gap:8px;padding:7px 6px;border-bottom:1px solid var(--bd);cursor:pointer"><span>${ic[x.sev]}</span><span style="color:${col[x.sev]}">${esc(x.txt)}</span></div>`).join('')}</div>`;
   $('#modalWrap').classList.add('open');
-  const close=()=>{$('#modalWrap').classList.remove('open');splitMark=null;render();};
-  const cut=()=>{const v=pf($('#spA').value);if(!(v>0.05&&v<L-0.05))return null;return $('#spEnd').value==='1'?L-v:v;};
-  const upd=()=>{const a=cut();if(a==null){$('#spInfo').textContent='A töréspont a fal két vége közé essen.';splitMark=null;}else{$('#spInfo').innerHTML=`Két szakasz: <b>${hu(a,2,true)} m</b> + <b>${hu(L-a,2,true)} m</b>`;splitMark=wPtAt(w,a/L);}render();};
-  $('#spA').addEventListener('input',upd);$('#spA').addEventListener('change',upd);$('#spEnd').onchange=upd;
-  m.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{const f=+b.dataset.sp;$('#spA').value=hu(L*f,2,true);upd();});
-  $('#mClose').onclick=close;$('#mCancel').onclick=close;
-  $('#mOk').onclick=()=>{const a=cut();if(a==null){alert('A töréspont a fal két vége közé essen.');return;}snapshot();splitWall(w,a);save();close();panel();};
-  upd();
+  $('#mClose').onclick=()=>closeModal();
+  m.querySelectorAll('.chkrow').forEach(d=>d.onclick=()=>{
+    const g=L[+d.dataset.i].go;closeModal();if(!g)return;
+    if(g.orient){openOrientModal();return;}
+    if(g.tab){tab=g.tab;syncTabs();panel();return;}
+    if(g.level)setLevel(g.level);
+    selWalls.clear();selRoom=null;selOp=null;
+    if(g.room)selRoom=g.room;if(g.wall)selWalls.add(g.wall);if(g.op)selOp=g.op;
+    tab='props';syncTabs();
+    let p=null;if(g.room){p=roomCenter(S.rooms.find(r=>r.id===g.room));}else if(g.wall){p=wPtAt(S.walls.find(w=>w.id===g.wall),0.5);}else if(g.op){const o=S.openings.find(x=>x.id===g.op),w=S.walls.find(x=>x.id===o.wallId);p=wPtAt(w,o.pos);}
+    if(p){view.x=p.x-view.w/2;view.y=p.y-view.h/2;}
+    render();panel();
+  });
+}
+
+/* ===== Két fal sarkának illesztése: mindkettő a metszéspontjukig nyúlik / rövidül ===== */
+function cornerFit(a,b){
+  const ua={x:a.x2-a.x1,y:a.y2-a.y1},ub={x:b.x2-b.x1,y:b.y2-b.y1};
+  const c=ua.x*ub.y-ua.y*ub.x;if(Math.abs(c)<1e-6*Math.hypot(ua.x,ua.y)*Math.hypot(ub.x,ub.y)+1e-9)return 'A két fal párhuzamos – nincs metszéspontjuk.';
+  const t=((b.x1-a.x1)*ub.y-(b.y1-a.y1)*ub.x)/c,X={x:r3(a.x1+ua.x*t),y:r3(a.y1+ua.y*t)};
+  const end=w=>Math.hypot(w.x1-X.x,w.y1-X.y)<Math.hypot(w.x2-X.x,w.y2-X.y)?1:2;
+  const ea=end(a),eb=end(b),pa=ea===1?{x:a.x1,y:a.y1}:{x:a.x2,y:a.y2},pb=eb===1?{x:b.x1,y:b.y1}:{x:b.x2,y:b.y2};
+  if(Math.hypot(pa.x-X.x,pa.y-X.y)>3||Math.hypot(pb.x-X.x,pb.y-X.y)>3)return 'A metszéspont túl messze van (3 m-nél több) – biztosan ezt a két falat jelölted ki?';
+  // a falvégekhez csatlakozó többi falvég is vele mozog (a lánc nem szakad szét)
+  const mv=(p)=>findMatchingPts(p.x,p.y).forEach(({w,end})=>{if(end===1){w.x1=X.x;w.y1=X.y;}else{w.x2=X.x;w.y2=X.y;}});
+  mv(pa);mv(pb);
+  if(ea===1){a.x1=X.x;a.y1=X.y;}else{a.x2=X.x;a.y2=X.y;}
+  if(eb===1){b.x1=X.x;b.y1=X.y;}else{b.x2=X.x;b.y2=X.y;}
+  return null;
+}
+
+/* ===== Szint másolása (pl. az emelet a földszintből) ===== */
+function copyLevel(l){
+  const nm=(prompt('Az új szint neve:',/földszint/i.test(l.name)?'Emelet':l.name+' (másolat)')||'').trim();if(!nm)return false;
+  const withOps=confirm('A nyílászárókat is másoljam?\n(OK = igen, Mégse = csak a helyiségek és falak)');
+  snapshot();
+  const all=bounds(),rb=boundsOf(levelWalls(l.id)),d=(all&&rb)?(all.maxX-rb.minX)+6:20;
+  const nl={id:uid(),name:nm,bx:r2(l.bx+d),by:l.by,ref:l.id,section:null};S.levels.push(nl);
+  const dx=nl.bx-l.bx,dy=nl.by-l.by,rmap=new Map(),wmap=new Map();
+  S.rooms.filter(r=>lvlOf(r)===l.id).forEach(r=>{const nr=JSON.parse(JSON.stringify(r));nr.id=uid();nr.level=nl.id;rmap.set(r.id,nr.id);S.rooms.push(nr);});
+  S.walls.filter(w=>rmap.has(w.roomId)).forEach(w=>{const nw={...w,id:uid(),roomId:rmap.get(w.roomId),x1:r3(w.x1+dx),y1:r3(w.y1+dy),x2:r3(w.x2+dx),y2:r3(w.y2+dy)};wmap.set(w.id,nw.id);S.walls.push(nw);});
+  if(withOps)S.openings.filter(o=>wmap.has(o.wallId)).forEach(o=>S.openings.push({...o,id:uid(),wallId:wmap.get(o.wallId)}));
+  (S.chims||[]).filter(c=>c.level===l.id).forEach(c=>S.chims.push({...c,id:uid(),level:nl.id,x:r3(c.x+dx),y:r3(c.y+dy)}));
+  S.curLevel=nl.id;selWalls.clear();selRoom=null;selOp=null;updateLevelBtn();save();return true;
+}
+
+/* ===== Közrezárt helyiség koppintással: a szomszéd helyiségek falsíkjai adják a körvonalat ===== */
+function fillRoomAt(p){
+  const lid=S.curLevel,rooms=S.rooms.filter(r=>lvlOf(r)===lid),walls=levelWalls(lid);
+  if(!walls.length){showHint('Előbb rajzold meg a környező helyiségeket.');return;}
+  if(rooms.some(r=>ptInRoom(p.x,p.y,r))){showHint('Ez a pont már egy helyiségen belül van – a helyiségek közötti üres területre koppints.');return;}
+  const B=boundsOf(walls),cs=0.02,x0=B.minX-0.6,y0=B.minY-0.6,W=Math.ceil((B.maxX-B.minX+1.2)/cs),H=Math.ceil((B.maxY-B.minY+1.2)/cs);
+  if(W*H>9e6){showHint('A rajz túl nagy ehhez a művelethez.');return;}
+  const g=new Uint8Array(W*H); // 1 = foglalt (helyiség belseje vagy fal)
+  const fill=poly=>{ // sokszög kitöltése soronként
+    const ys=poly.map(q=>q.y),ya=Math.max(0,Math.floor((Math.min(...ys)-y0)/cs)),yb=Math.min(H-1,Math.ceil((Math.max(...ys)-y0)/cs));
+    for(let j=ya;j<=yb;j++){const yc=y0+(j+0.5)*cs,xs=[];
+      for(let i=0,k=poly.length-1;i<poly.length;k=i++){const a=poly[i],c=poly[k];if((a.y>yc)!==(c.y>yc))xs.push(a.x+(yc-a.y)*(c.x-a.x)/(c.y-a.y));}
+      xs.sort((m,n)=>m-n);for(let q=0;q+1<xs.length;q+=2){const ia=Math.max(0,Math.ceil((xs[q]-x0)/cs-0.5)),ib=Math.min(W-1,Math.floor((xs[q+1]-x0)/cs-0.5));for(let i=ia;i<=ib;i++)g[j*W+i]=1;}}
+  };
+  rooms.forEach(r=>{const P=roomPoly(r);if(P.length>=3)fill(P);const O=roomWalls(r).flatMap(w=>offPts(w,()=>thOf(w)));if(O.length>=3)fill(O);}); // belső + külső körvonal (a sarkok se maradjanak nyitva)
+  // egyenes homlokzat hiányzó darabja: két egy vonalba eső külső fal közötti rést a homlokzat síkján lezárjuk (pl. folyosó a homlokzatnál)
+  const rel=detectRel(),bridges=[];
+  const fac=walls.filter(w=>!rel.partOf.has(w)&&!w.sag).map(w=>{const o=offPts(w,()=>thOf(w)),a=o[0],b=o[o.length-1],L=Math.hypot(b.x-a.x,b.y-a.y)||1;return {a,b,L,u:{x:(b.x-a.x)/L,y:(b.y-a.y)/L},th:thOf(w),mat:w.mat||''};});
+  for(let i=0;i<fac.length;i++)for(let j=0;j<fac.length;j++){if(i===j)continue;const f=fac[i],h=fac[j];
+    if(Math.abs(f.u.x*h.u.y-f.u.y*h.u.x)>0.01||Math.abs((h.a.x-f.a.x)*f.u.y-(h.a.y-f.a.y)*f.u.x)>0.03)continue;
+    const t=q=>(q.x-f.a.x)*f.u.x+(q.y-f.a.y)*f.u.y,t0=Math.min(t(h.a),t(h.b));
+    if(t0<=f.L+0.03||t0-f.L>8)continue; // csak a „f” vége utáni rés (a párok mindkét irányban sorra kerülnek)
+    if(fac.some(k=>k!==f&&k!==h&&Math.abs(f.u.x*k.u.y-f.u.y*k.u.x)<0.01&&Math.abs((k.a.x-f.a.x)*f.u.y-(k.a.y-f.a.y)*f.u.x)<0.03&&Math.max(t(k.a),t(k.b))>f.L+0.03&&Math.min(t(k.a),t(k.b))<t0-0.03))continue; // van közte másik fal
+    const A={x:f.a.x+f.u.x*f.L,y:f.a.y+f.u.y*f.L},Bp={x:f.a.x+f.u.x*t0,y:f.a.y+f.u.y*t0};
+    let bad=false;for(let k=1;k<6;k++){const q={x:A.x+(Bp.x-A.x)*k/6,y:A.y+(Bp.y-A.y)*k/6};if(rooms.some(r=>ptInRoom(q.x,q.y,r)))bad=true;}
+    if(bad)continue;
+    const nx=-f.u.y*cs*1.6,ny=f.u.x*cs*1.6,ex=f.u.x*cs*5,ey=f.u.y*cs*5,A2={x:A.x-ex,y:A.y-ey},B2={x:Bp.x+ex,y:Bp.y+ey};fill([{x:A2.x+nx,y:A2.y+ny},{x:B2.x+nx,y:B2.y+ny},{x:B2.x-nx,y:B2.y-ny},{x:A2.x-nx,y:A2.y-ny}]);
+    bridges.push({a:A,u:f.u,th:Math.max(f.th,h.th),mat:f.mat||h.mat});
+  }
+  walls.forEach(w=>{const o=offPts(w,()=>thOf(w)),inner=w.sag?[...Array(13)].map((_,i)=>wPtAt(w,i/12)):[{x:w.x1,y:w.y1},{x:w.x2,y:w.y2}];fill([...inner,...o.slice().reverse()]);});
+  // elárasztás a koppintás helyéről
+  const si=Math.floor((p.x-x0)/cs),sj=Math.floor((p.y-y0)/cs);if(si<0||sj<0||si>=W||sj>=H||g[sj*W+si]){showHint('Erre a pontra nem lehet helyiséget tenni.');return;}
+  const st=[sj*W+si];g[st[0]]=2;let open=false,n=0;
+  while(st.length){const k=st.pop();n++;const i=k%W,j=(k-i)/W;if(i===0||j===0||i===W-1||j===H-1){open=true;break;}
+    for(const q of [k-1,k+1,k-W,k+W])if(!g[q]){g[q]=2;st.push(q);}}
+  if(open){showHint('Ez a terület nincs minden oldalról falakkal körülzárva – a hiányzó oldalt rajzold meg, vagy használd a Fal / Mért sokszög eszközt.');return;}
+  // körvonal: a kitöltött tartomány határcellái → Moore-féle kontúrkövetés
+  let s0=-1;for(let k=0;k<g.length;k++)if(g[k]===2){s0=k;break;}
+  const D=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]],inR=(i,j)=>i>=0&&j>=0&&i<W&&j<H&&g[j*W+i]===2;
+  let ci=s0%W,cj=(s0-ci)/W,dir=6;const cont=[];const si0=ci,sj0=cj;let guard=0;
+  do{cont.push([ci,cj]);let found=false;
+    for(let t=0;t<8;t++){const d=(dir+6+t)%8,ni=ci+D[d][0],nj=cj+D[d][1];if(inR(ni,nj)){ci=ni;cj=nj;dir=d;found=true;break;}}
+    if(!found)break;}while(!(ci===si0&&cj===sj0)&&++guard<200000);
+  if(cont.length<8){showHint('A terület túl kicsi.');return;}
+  const pts=cont.map(([i,j])=>({x:x0+(i+0.5)*cs,y:y0+(j+0.5)*cs}));
+  // egyszerűsítés (Douglas–Peucker, zárt görbe)
+  const dp=(P,eps)=>{if(P.length<3)return P;let mi=0,md=0;const a=P[0],b=P[P.length-1];for(let i=1;i<P.length-1;i++){const d=ptSegDist(P[i].x,P[i].y,a.x,a.y,b.x,b.y).d;if(d>md){md=d;mi=i;}}return md>eps?[...dp(P.slice(0,mi+1),eps).slice(0,-1),...dp(P.slice(mi),eps)]:[a,b];};
+  let far=0,fd=0;pts.forEach((q,i)=>{const d=Math.hypot(q.x-pts[0].x,q.y-pts[0].y);if(d>fd){fd=d;far=i;}});
+  let S2=[...dp(pts.slice(0,far+1),0.05).slice(0,-1),...dp([...pts.slice(far),pts[0]],0.05).slice(0,-1)];
+  // élek ráhúzása a szomszéd falak síkjára (pontos koordináták + falvastagság)
+  const faces=walls.filter(w=>!w.sag).map(w=>{const o=offPts(w,()=>thOf(w)),a=o[0],b=o[o.length-1],L=Math.hypot(b.x-a.x,b.y-a.y)||1;return {a,u:{x:(b.x-a.x)/L,y:(b.y-a.y)/L},th:thOf(w),mat:w.mat||''};});
+  // a homlokzati lezárás síkja a külső sík: az új helyiség belső síkja ettől a falvastagsággal beljebb van
+  bridges.forEach(br=>{const sg=((p.x-br.a.x)*-br.u.y+(p.y-br.a.y)*br.u.x)>0?1:-1;faces.push({a:{x:br.a.x-br.u.y*br.th*sg,y:br.a.y+br.u.x*br.th*sg},u:br.u,th:br.th,mat:br.mat,bridge:true,o:br.a});});
+  let E=S2.map((a,i)=>{const b=S2[(i+1)%S2.length],L=Math.hypot(b.x-a.x,b.y-a.y)||1,u={x:(b.x-a.x)/L,y:(b.y-a.y)/L},m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    let best=null,bd=0.07;faces.forEach(f=>{if(Math.abs(u.x*f.u.y-u.y*f.u.x)>0.06)return;const r0=f.bridge?f.o:f.a,d=Math.abs((m.x-r0.x)*f.u.y-(m.y-r0.y)*f.u.x)-(f.bridge?0.05:0);if(d<bd){bd=d;best=f;}});
+    return best?{p:best.a,u:best.u,th:best.th,mat:best.mat,L,bridge:!!best.bridge,snap:true}:{p:a,u,th:S.b.defTh||0.12,mat:'',L};});
+  E=E.filter(e=>e.snap||e.L>=0.3); // a sarkok kerekítéséből maradt rövid, illesztetlen élek elhagyása – a szomszéd élek metszéspontja adja a sarkot
+  // azonos egyenesre eső szomszédos élek összevonása
+  const merged=[];E.forEach(e=>{const l=merged[merged.length-1];if(l&&Math.abs(l.u.x*e.u.y-l.u.y*e.u.x)<0.02&&Math.abs((e.p.x-l.p.x)*l.u.y-(e.p.y-l.p.y)*l.u.x)<0.01){if(e.th>l.th)l.th=e.th;return;}merged.push(e);});
+  if(merged.length>2){const f=merged[0],l=merged[merged.length-1];if(Math.abs(l.u.x*f.u.y-l.u.y*f.u.x)<0.02&&Math.abs((f.p.x-l.p.x)*l.u.y-(f.p.y-l.p.y)*l.u.x)<0.01)merged.pop();}
+  if(merged.length<3){showHint('Nem sikerült a körvonalat meghatározni.');return;}
+  const V=merged.map((e,i)=>{const pv=merged[(i-1+merged.length)%merged.length],X=lineInter(pv.p,pv.u,e.p,e.u);return X?{x:r3(X.x),y:r3(X.y)}:{x:r3(e.p.x),y:r3(e.p.y)};});
+  snapshot();
+  const rid=newRoom();
+  V.forEach((a,i)=>{const b=V[(i+1)%V.length],e=merged[i];if(Math.hypot(b.x-a.x,b.y-a.y)>0.03)S.walls.push({id:uid(),roomId:rid,x1:a.x,y1:a.y,x2:b.x,y2:b.y,th:e.th,mat:e.mat,eps:0,sag:0});});
+  selRoom=rid;selWalls.clear();selOp=null;save();render();panel();
+  const nb=merged.filter(e=>e.bridge).length;
+  showHint(`Új helyiség a közrezárt területből: ${hu(roomArea(S.rooms.find(r=>r.id===rid)),2,true)} m² – falvastagság a szomszéd falakból${nb?'; a homlokzati falat a szomszéd homlokzat síkjában zártam le – ellenőrizd':''}.`);
+}
+
+/* ===== Fal kettévágása: fogópont a falon, tapadás a csatlakozó falakhoz, pontos érték DISTO-val ===== */
+let splitMark=null,splitMode=null;
+function splitCands(w){
+  const L=wLen(w),G=wGeo(w),lv=lvlOf(S.rooms.find(r=>r.id===w.roomId)||{}),out=[];
+  S.walls.forEach(v=>{
+    if(v===w)return;const rv=S.rooms.find(r=>r.id===v.roomId);if(!rv||lvlOf(rv)!==lv)return;
+    const o=offPts(v,()=>thOf(v));
+    [{x:v.x1,y:v.y1},{x:v.x2,y:v.y2},o[0],o[o.length-1]].forEach(p=>{
+      const t=(p.x-w.x1)*G.u.x+(p.y-w.y1)*G.u.y,d=Math.abs((p.x-w.x1)*G.n.x+(p.y-w.y1)*G.n.y);
+      if(d<=thOf(w)+thOf(v)+0.06&&t>0.04&&t<L-0.04&&!out.some(q=>Math.abs(q-t)<0.01))out.push(r3(t));
+    });
+  });
+  return out.sort((a,b)=>a-b);
+}
+function openSplitModal(w){
+  const L=wLen(w),c=splitCands(w);
+  splitMode={w,L,c,a:c.length?c.reduce((b,t)=>Math.abs(t-L/2)<Math.abs(b-L/2)?t:b,c[0]):r3(L/2),fromEnd:false};
+  $('#splitBanner').classList.add('on');updSplit();
+  showHint('Húzd a narancs fogópontot a falon – a csatlakozó falak síkjához tapad. Pontos érték: írd be, vagy mérd DISTO-val.');
+}
+function updSplit(){
+  const sm=splitMode;if(!sm)return;
+  const L=sm.L,a=Math.max(0.05,Math.min(L-0.05,sm.a));sm.a=a;
+  $('#spEndB').textContent=(sm.fromEnd?endWord(sm.w,true):endWord(sm.w,false))+' végétől';
+  const v=sm.fromEnd?L-a:a;if(document.activeElement!==$('#spA'))$('#spA').value=hu(v,3,true);
+  $('#spInfo').innerHTML=`<b>${hu(a,2,true)}</b> + <b>${hu(L-a,2,true)}</b> m`;
+  splitMark=wPtAt(sm.w,a/L);render();
+}
+function splitDragTo(raw){
+  const sm=splitMode,w=sm.w,G=wGeo(w);let t=(raw.x-w.x1)*G.u.x+(raw.y-w.y1)*G.u.y;
+  const px=view.w/(svg.getBoundingClientRect().width||800),near=sm.c.reduce((b,c)=>Math.abs(c-t)<Math.abs(b-t)?c:b,Infinity);
+  if(Math.abs(near-t)<px*16)t=near;else t=Math.round(t*100)/100;
+  sm.a=t;updSplit();
+}
+function splitEnd(ok){
+  const sm=splitMode;if(!sm)return;splitMode=null;splitMark=null;$('#splitBanner').classList.remove('on');
+  if(ok){snapshot();splitWall(sm.w,sm.a);save();}
+  render();panel();
+}
+// két egy vonalba eső, egymáshoz csatlakozó falszakasz egyesítése (a kettévágás visszacsinálása)
+function mergeNeighbor(w){
+  const G=wGeo(w),col=v=>{const V=wGeo(v);return Math.abs(G.u.x*V.u.y-G.u.y*V.u.x)<0.003&&G.u.x*V.u.x+G.u.y*V.u.y>0;};
+  const same=S.walls.filter(v=>v!==w&&v.roomId===w.roomId&&!v.sag&&!w.sag);
+  const nx=same.find(v=>Math.hypot(v.x1-w.x2,v.y1-w.y2)<0.01&&col(v)),pv=same.find(v=>Math.hypot(v.x2-w.x1,v.y2-w.y1)<0.01&&col(v));
+  return nx?{a:w,b:nx}:pv?{a:pv,b:w}:null;
+}
+function mergeWalls(a,b){
+  const La=wLen(a),Lb=wLen(b),L=La+Lb;
+  S.openings.forEach(o=>{if(o.wallId===a.id)o.pos=o.pos*La/L;else if(o.wallId===b.id){o.wallId=a.id;o.pos=(La+o.pos*Lb)/L;}});
+  a.x2=b.x2;a.y2=b.y2;S.walls.splice(S.walls.indexOf(b),1);selWalls.clear();selWalls.add(a.id);
 }
 /* ===== Sarok letörése ===== */
 function chainNeighbors(w){
@@ -1490,7 +1693,7 @@ function levelState(lid){
 }
 function withLevel(lid,fn){S_FULL=S;S=levelState(lid);try{return fn();}finally{S=S_FULL;S_FULL=null;}}
 function setLevel(id){if(S.curLevel===id)return;S.curLevel=id;draft=[];guides=[];updateLevelBtn();save();}
-const TB_IC={"select": "<path d=\"M6 3l12 8-5.5 1.3L9.5 18z\"/>", "rect": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"14\"/>", "poly": "<path d=\"M4 19l1.5-11L13 4l7 6-4 9z\"/><path d=\"M4 19L13 4M4 19l16-9\" stroke-dasharray=\"2 2\" stroke-width=\"1.2\"/>", "wall": "<path d=\"M3 17L21 7\" stroke-width=\"4.5\"/>", "level": "<path d=\"M12 3l9 5-9 5-9-5z\"/><path d=\"M3 13l9 5 9-5\"/>", "pan": "<path d=\"M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3\"/>", "3d": "<path d=\"M12 3l8 4.5v9L12 21l-8-4.5v-9z\"/><path d=\"M12 12l8-4.5M12 12v9M12 12L4 7.5\"/>", "undo": "<path d=\"M9 13L4 8l5-5\"/><path d=\"M4 8h10a6 6 0 010 12h-4\"/>", "redo": "<path d=\"M15 13l5-5-5-5\"/><path d=\"M20 8H10a6 6 0 000 12h4\"/>", "win": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\"/><path d=\"M12 4v16M4 12h16\"/>", "door": "<path d=\"M4 21h16\"/><path d=\"M6 21V5l9-2v18\"/><circle cx=\"12.5\" cy=\"12\" r=\"0.9\" fill=\"currentColor\"/>", "pass": "<path d=\"M4 21V5h4M20 21V5h-4\"/><path d=\"M8 5h8\" stroke-dasharray=\"2 2\"/>", "chim": "<path d=\"M7 21V9h10v12\"/><path d=\"M5 9h14\"/><path d=\"M10 6c0-2 3-1 3-3\" stroke-width=\"1.3\"/>", "ink": "<path d=\"M4 20l4-1 11-11-3-3L5 16z\"/><path d=\"M14 7l3 3\"/>", "num": "<text x=\"12\" y=\"17\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"currentColor\" stroke=\"none\">№</text>", "func": "<path d=\"M3 12V4h8l10 10-8 8z\"/><circle cx=\"7.5\" cy=\"8\" r=\"1.4\"/>", "floor": "<path d=\"M3 18h18\"/><path d=\"M4 14l4 4M9 14l4 4M14 14l4 4M19 14l2 2\" stroke-width=\"1.3\"/>", "slab": "<rect x=\"3\" y=\"9\" width=\"18\" height=\"6\"/><path d=\"M6 9l3 6M11 9l3 6M16 9l3 6\" stroke-width=\"1.2\"/>", "heat": "<path d=\"M6 5v14M10 5v14M14 5v14M18 5v14M4 8h16M4 16h16\"/>", "dhw": "<path d=\"M12 3c4 5 6 8 6 11a6 6 0 01-12 0c0-3 2-6 6-11z\"/>", "light": "<path d=\"M9 18h6M10 21h4\"/><path d=\"M12 3a6 6 0 00-4 10.5c1 1 1 2 1 3.5h6c0-1.5 0-2.5 1-3.5A6 6 0 0012 3z\"/>", "ren": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2\"/>", "disto": "<rect x=\"8\" y=\"5\" width=\"8\" height=\"16\" rx=\"2\"/><circle cx=\"12\" cy=\"15\" r=\"1.6\"/><path d=\"M12 5V1\" stroke=\"#ef4444\"/>", "meas": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\" fill=\"#ef4444\" stroke=\"none\"/>"};
+const TB_IC={"select": "<path d=\"M6 3l12 8-5.5 1.3L9.5 18z\"/>", "rect": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"14\"/>", "poly": "<path d=\"M4 19l1.5-11L13 4l7 6-4 9z\"/><path d=\"M4 19L13 4M4 19l16-9\" stroke-dasharray=\"2 2\" stroke-width=\"1.2\"/>", "wall": "<path d=\"M3 17L21 7\" stroke-width=\"4.5\"/>", "level": "<path d=\"M12 3l9 5-9 5-9-5z\"/><path d=\"M3 13l9 5 9-5\"/>", "pan": "<path d=\"M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3\"/>", "fill": "<path d=\"M3 4h7v6H3zM14 4h7v16h-7zM3 14h7v6H3z\"/><path d=\"M10 7h4M10 17h4\" stroke-dasharray=\"1.5 1.5\"/><circle cx=\"12\" cy=\"12\" r=\"1.6\" fill=\"currentColor\"/>", "check": "<path d=\"M4 12l5 5L20 6\"/>", "3d": "<path d=\"M12 3l8 4.5v9L12 21l-8-4.5v-9z\"/><path d=\"M12 12l8-4.5M12 12v9M12 12L4 7.5\"/>", "undo": "<path d=\"M9 13L4 8l5-5\"/><path d=\"M4 8h10a6 6 0 010 12h-4\"/>", "redo": "<path d=\"M15 13l5-5-5-5\"/><path d=\"M20 8H10a6 6 0 000 12h4\"/>", "win": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\"/><path d=\"M12 4v16M4 12h16\"/>", "door": "<path d=\"M4 21h16\"/><path d=\"M6 21V5l9-2v18\"/><circle cx=\"12.5\" cy=\"12\" r=\"0.9\" fill=\"currentColor\"/>", "pass": "<path d=\"M4 21V5h4M20 21V5h-4\"/><path d=\"M8 5h8\" stroke-dasharray=\"2 2\"/>", "chim": "<path d=\"M7 21V9h10v12\"/><path d=\"M5 9h14\"/><path d=\"M10 6c0-2 3-1 3-3\" stroke-width=\"1.3\"/>", "ink": "<path d=\"M4 20l4-1 11-11-3-3L5 16z\"/><path d=\"M14 7l3 3\"/>", "num": "<text x=\"12\" y=\"17\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"currentColor\" stroke=\"none\">№</text>", "func": "<path d=\"M3 12V4h8l10 10-8 8z\"/><circle cx=\"7.5\" cy=\"8\" r=\"1.4\"/>", "floor": "<path d=\"M3 18h18\"/><path d=\"M4 14l4 4M9 14l4 4M14 14l4 4M19 14l2 2\" stroke-width=\"1.3\"/>", "slab": "<rect x=\"3\" y=\"9\" width=\"18\" height=\"6\"/><path d=\"M6 9l3 6M11 9l3 6M16 9l3 6\" stroke-width=\"1.2\"/>", "heat": "<path d=\"M6 5v14M10 5v14M14 5v14M18 5v14M4 8h16M4 16h16\"/>", "dhw": "<path d=\"M12 3c4 5 6 8 6 11a6 6 0 01-12 0c0-3 2-6 6-11z\"/>", "light": "<path d=\"M9 18h6M10 21h4\"/><path d=\"M12 3a6 6 0 00-4 10.5c1 1 1 2 1 3.5h6c0-1.5 0-2.5 1-3.5A6 6 0 0012 3z\"/>", "ren": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2\"/>", "disto": "<rect x=\"8\" y=\"5\" width=\"8\" height=\"16\" rx=\"2\"/><circle cx=\"12\" cy=\"15\" r=\"1.6\"/><path d=\"M12 5V1\" stroke=\"#ef4444\"/>", "meas": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\" fill=\"#ef4444\" stroke=\"none\"/>"};
 function decorateTb(b){const k=b.dataset.ic;if(!k||!TB_IC[k])return;let lb=b.querySelector('.lb');if(lb&&b.querySelector('.ic'))return;const t=b.textContent.trim();
   b.innerHTML=`<svg class="ic" viewBox="0 0 24 24">${TB_IC[k]}</svg><span class="lb">${esc(t)}</span>`;}
 function setTbMode(m){document.body.classList.toggle('icons',m!=='text');document.body.classList.toggle('iconly',m==='iconly');try{localStorage.setItem('ef_tb',m);}catch(e){}}
@@ -1534,7 +1737,7 @@ function openLevelsModal(){
       <td><input data-k="z" data-disto type="text" inputmode="none" autocomplete="off" value="${l.z!=null&&l.z!==''?l.z:''}" placeholder="${hu(levelZ(l))}" style="width:60px" title="Padlószint (m) – üresen: automatikus (belmagasság + padlómagasság alapján)"></td>
       <td><select data-k="ref"><option value="">(előző szint)</option><option value="none" ${l.ref==='none'?'selected':''}>nincs</option>${S.levels.filter(x=>x.id!==l.id).map(x=>`<option value="${x.id}" ${l.ref===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></td>
       <td class="muted">${S.rooms.filter(r=>lvlOf(r)===l.id).length} hely.</td>
-      <td><button class="btn" data-a="base">Bázispont</button> <button class="btn" data-a="sec">Metszet${l.section?' ✓':''}</button> <button class="btn" data-a="go">Ugrás</button> ${S.levels.length>1?'<button class="btn dan" data-a="del">✕</button>':''}</td></tr>`).join('');
+      <td><button class="btn" data-a="base">Bázispont</button> <button class="btn" data-a="sec">Metszet${l.section?' ✓':''}</button> <button class="btn" data-a="go">Ugrás</button> <button class="btn" data-a="copy" title="Szint másolása (pl. az emelet a földszintből)">Másolás</button> ${S.levels.length>1?'<button class="btn dan" data-a="del">✕</button>':''}</td></tr>`).join('');
   m.innerHTML=`<h3><span>Szintek</span><button class="btn" id="mClose">✕</button></h3>
     <table style="width:100%"><tr><th></th><th>Név</th><th>Padlószint</th><th>Segédkontúr</th><th></th><th></th></tr>${rows}</table>
     <div class="row" style="margin-top:10px"><label>Új szint</label><select id="lvNew">${LEVEL_PRESETS.map(n=>`<option>${n}</option>`).join('')}<option value="">Egyéb…</option></select><button class="btn pri" id="lvAdd">+ Hozzáadás</button></div>
@@ -1553,6 +1756,7 @@ function openLevelsModal(){
       const a=b.dataset.a;
       if(a==='base'){setLevel(l.id);close();fitLevel();setTool('base');showHint('Koppints a bázispontra (pl. közös sarok, lépcső, kémény) – a fogópontok működnek.');}
       else if(a==='go'){setLevel(l.id);close();fitLevel();}
+      else if(a==='copy'){if(copyLevel(l)){close();fitLevel();}}
       else if(a==='sec'){setLevel(l.id);openSectionModal();}
       else if(a==='del'){
         const n=S.rooms.filter(r=>lvlOf(r)===l.id).length;
@@ -2219,6 +2423,7 @@ function render(targetSvg=svg,isPrint=false){
   drawChims(targetSvg,isPrint,px);
   drawNotes(targetSvg,isPrint,px);
   if(!isPrint)drawBg(targetSvg,px,true);
+  if(!isPrint&&splitMode){const w=splitMode.w,G=wGeo(w),k=thOf(w)+px*8;splitMode.c.forEach(t=>{const p=wPtAt(w,t/splitMode.L);el('line',{x1:p.x-G.n.x*px*6,y1:p.y-G.n.y*px*6,x2:p.x+G.n.x*k,y2:p.y+G.n.y*k,stroke:'#fbbf24','stroke-width':px*1.5,'stroke-dasharray':`${px*3} ${px*2}`},targetSvg);});}
   if(!isPrint&&splitMark){el('circle',{cx:splitMark.x,cy:splitMark.y,r:px*9,fill:'#f59e0b',stroke:'#fff','stroke-width':px*2},targetSvg);const t=el('text',{x:splitMark.x,y:splitMark.y+px*4,'text-anchor':'middle','font-size':px*11,fill:'#111','font-weight':700},targetSvg);t.textContent='✂';}
   if(!isPrint&&geoMark)geoMark.forEach((c,i)=>{el('circle',{cx:c.x,cy:c.y,r:px*(i?7:9),fill:i?'#334155':'#f59e0b',stroke:'#fff','stroke-width':px*1.5},targetSvg);const t=el('text',{x:c.x,y:c.y+px*4,'text-anchor':'middle','font-size':px*11,'font-weight':700,fill:'#fff'},targetSvg);t.textContent=i+1;});
   // Openings
@@ -2463,6 +2668,7 @@ svg.addEventListener('pointerdown',e=>{
       drag=null;draft=[];guides=[];
       const [a,b]=[...activePtrs.values()];
       pinch={d:Math.hypot(b.x-a.x,b.y-a.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,view:{...view}};
+      if(bgAdjust&&S.bg&&bgTouchImg){snapshot();pinch.bg={a0:Math.atan2(b.y-a.y,b.x-a.x),m0:clientToWorld((a.x+b.x)/2,(a.y+b.y)/2),c0:{x:S.bg.cx,y:S.bg.cy},w0:S.bg.w,r0:S.bg.rot||0};}
       render();return;
     }
   }
@@ -2489,6 +2695,8 @@ svg.addEventListener('pointerdown',e=>{
   }
 
   if(bgAdjust&&S.bg){snapshot();drag={kind:'bg',last:raw};return;}
+  if(tool==='fill'){fillRoomAt(raw);return;}
+  if(splitMode){const w=splitMode.w,G=wGeo(w),d=Math.abs((raw.x-w.x1)*G.n.x+(raw.y-w.y1)*G.n.y);if(d<thOf(w)+view.w*0.04){drag={kind:'split'};splitDragTo(raw);}return;}
   if(roomMove&&(tool!=='select'||!ptInRoom(raw.x,raw.y,roomMove.r)))roomMoveEnd(); // a helyiségen kívüli koppintás kilép
   if(roomMove&&tool==='select'){
     const r=roomMove.r;snapshot();drag={kind:'roomMove',r,last:raw,acc:{x:0,y:0}};return;
@@ -2593,6 +2801,13 @@ svg.addEventListener('pointerdown',e=>{
 window.addEventListener('pointermove',e=>{
   if(e.pointerType==='touch'&&activePtrs.has(e.pointerId)){
     activePtrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pinch&&pinch.bg&&activePtrs.size===2){ // műholdkép: két ujjal forgatás + nagyítás + eltolás
+      const [a,b]=[...activePtrs.values()],P=pinch.bg,nd=Math.hypot(b.x-a.x,b.y-a.y)||1,k=nd/pinch.d;
+      const da=Math.atan2(b.y-a.y,b.x-a.x)-P.a0,m1=clientToWorld((a.x+b.x)/2,(a.y+b.y)/2),ca=Math.cos(da),sa=Math.sin(da);
+      const vx=(P.c0.x-P.m0.x)*k,vy=(P.c0.y-P.m0.y)*k;
+      S.bg.cx=m1.x+vx*ca-vy*sa;S.bg.cy=m1.y+vx*sa+vy*ca;S.bg.w=P.w0*k;S.bg.rot=Math.round((P.r0+da*180/Math.PI)*10)/10;
+      updBgBanner();render();return;
+    }
     if(pinch&&activePtrs.size===2){
       const [a,b]=[...activePtrs.values()];
       const nd=Math.hypot(b.x-a.x,b.y-a.y)||1;
@@ -2652,6 +2867,7 @@ window.addEventListener('pointermove',e=>{
     w.sag=r2((raw.x-mx)*nx+(raw.y-my)*ny);
     render();return;
   }
+  if(drag.kind==='split'){splitDragTo(raw);return;}
   if(drag.kind==='bg'){S.bg.cx+=raw.x-drag.last.x;S.bg.cy+=raw.y-drag.last.y;drag.last=raw;render();return;}
   if(drag.kind==='roomMove'){
     const tol=view.w*0.02;drag.acc.x+=raw.x-drag.last.x;drag.acc.y+=raw.y-drag.last.y;drag.last=raw;
@@ -2688,7 +2904,7 @@ window.addEventListener('pointermove',e=>{
 // a böngésző által megszakított érintés (iPad: rendszergesztus, görgetés-kísérlet) ne ragadjon be
 window.addEventListener('pointercancel',e=>{
   activePtrs.delete(e.pointerId);
-  if(activePtrs.size<2)pinch=null;
+  if(activePtrs.size<2){if(pinch&&pinch.bg)save();pinch=null;}
   if(drag&&drag.kind==='rect'){draft=[];guides=[];}
   drag=null;render();
 });
@@ -2697,12 +2913,13 @@ window.addEventListener('pointercancel',e=>{
 document.addEventListener('gesturestart',e=>e.preventDefault());
 window.addEventListener('pointerup',e=>{
   activePtrs.delete(e.pointerId);
-  if(activePtrs.size<2)pinch=null;
+  if(activePtrs.size<2){if(pinch&&pinch.bg)save();pinch=null;}
   if(!drag)return;
   if(drag.kind==='pan')svg.style.cursor=spaceDown||tool==='pan'?'grab':tool==='select'?'default':'crosshair';
   if(drag.kind==='rect'){
     addRectRoom(draft[0],draft[1]);
     draft=[];guides=[];
+  }else if(drag.kind==='split'){
   }else if(drag.kind==='bg'){save();render();
   }else if(drag.kind==='roomMove'){save();render();
   }else if(drag.kind==='ink'){
@@ -2999,7 +3216,8 @@ function panel(){
       <div class="row"><label>EPS sziget. (m)</label><input id="wEps" type="number" step="0.01" value="${w0.eps||0}"></div>
       ${ws.length===1?`<div class="row"><label>Ívbelógás (m)</label><input id="wSag" type="number" step="0.05" value="${w0.sag||0}"></div>`:''}
       <div class="row"><button class="btn pri" id="wApply">Alkalmaz</button><button class="btn dan" id="wDel">Fal törlése</button></div>
-      ${ws.length===1?`<div class="row"><button class="btn" id="wSplit">Fal kettévágása…</button><button class="btn" id="wCham">Sarok letörése…</button></div><p class="muted">Pl. ha egy falszakasz egy része külső (30), a többi válaszfal (12): vágd ketté, és a két részt külön vastagíthatod.</p>`:''}
+      ${ws.length===2?`<div class="row"><button class="btn" id="wFit" title="Mindkét falat a metszéspontjukig hosszabbítja vagy rövidíti">Sarok illesztése</button></div><p class="muted">Nyitott vagy túlnyúló sarok: a két fal a közös metszéspontjukban találkozik.</p>`:''}
+      ${ws.length===1?`<div class="row"><button class="btn" id="wSplit">Fal kettévágása…</button><button class="btn" id="wCham">Sarok letörése…</button>${mergeNeighbor(ws[0])?'<button class="btn" id="wMerge" title="Az egy vonalba eső szomszéd szakasszal egy fallá (kettévágás visszacsinálása)">Egyesítés</button>':''}</div><p class="muted">Pl. ha egy falszakasz egy része külső (30), a többi válaszfal (12): vágd ketté, és a két részt külön vastagíthatod.</p>`:''}
       ${ws.length>=2?`<div class="row"><button class="btn" id="wAlign">Külső síkok egy vonalba</button></div><p class="muted">Pl. két helyiség déli falát jelöld ki (keret vagy Ctrl+koppintás): a külső síkjuk egy vonalba kerül, és ez később is megmarad.</p>`:''}</div>`;
   }
   if(r){
@@ -3040,6 +3258,8 @@ function panel(){
     };
     $('#wApply').onclick=applyW;
     if($('#wCham'))$('#wCham').onclick=()=>openChamferModal(ws[0]);
+    if($('#wFit'))$('#wFit').onclick=()=>{snapshot();const e=cornerFit(ws[0],ws[1]);if(e){undoStack.pop();updateUndoBtns();alert(e);return;}save();render();panel();};
+    if($('#wMerge'))$('#wMerge').onclick=()=>{const m=mergeNeighbor(ws[0]);if(!m)return;snapshot();mergeWalls(m.a,m.b);save();render();panel();};
     if($('#wSplit'))$('#wSplit').onclick=()=>openSplitModal(ws[0]);
     if($('#wAlign'))$('#wAlign').onclick=()=>{snapshot();if(alignFacades(ws)){save();render();panel();}else undoStack.pop(),updateUndoBtns();};
     p.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{$('#wTh').value=b.dataset.th;applyW();});
@@ -3711,6 +3931,7 @@ const acts={
   defTh38(){S.b.defTh=0.38;save();updateTopInfo();},
   toggleOverall(){showOverall=!showOverall;render();},
   view3d(){open3D();},
+  check(){openCheckModal();},
   tbText(){setTbMode('text');},tbIcons(){setTbMode('icons');},tbIconly(){setTbMode('iconly');},
   polyMeasure(){openPolyMeasureModal();},
   toggleNotes(){S.b.hideNotes=!S.b.hideNotes;save();render();const m=$('#mnNotes');if(m)m.textContent='Kézi jegyzetek: '+(S.b.hideNotes?'rejtve':'látszanak');},
@@ -3750,11 +3971,18 @@ $$('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;syncTabs();panel();});
   m.addEventListener('dblclick',e=>{if(e.target.closest('#modal h3')&&!e.target.closest('button')){off={x:0,y:0};apply();try{localStorage.setItem('ef_modalOff',JSON.stringify(off));}catch(_){}}});
 })();
 $('#northArr').onclick=openOrientModal;
+$('#spOk').onclick=()=>splitEnd(true);$('#spNo').onclick=()=>splitEnd(false);
+$('#spEndB').onclick=()=>{if(splitMode){splitMode.fromEnd=!splitMode.fromEnd;$('#spA').blur();updSplit();}};
+$$('#splitBanner [data-spn]').forEach(x=>x.onclick=()=>{if(splitMode){splitMode.a+=(splitMode.fromEnd?-1:1)*(+x.dataset.spn);updSplit();}});
+$('#spPrev').onclick=()=>{const sm=splitMode;if(!sm)return;const c=sm.c.filter(t=>t<sm.a-0.005);if(c.length){sm.a=c[c.length-1];updSplit();}};
+$('#spNext').onclick=()=>{const sm=splitMode;if(!sm)return;const c=sm.c.filter(t=>t>sm.a+0.005);if(c.length){sm.a=c[0];updSplit();}};
+$('#spA').addEventListener('change',()=>{const sm=splitMode;if(!sm)return;const v=pf($('#spA').value);if(v>0&&v<sm.L){sm.a=sm.fromEnd?sm.L-v:v;updSplit();}});
 $$('#bgBanner [data-bgr]').forEach(x=>x.onclick=()=>{if(!S.bg)return;S.bg.rot=Math.round(((S.bg.rot||0)+(+x.dataset.bgr))*10)/10;updBgBanner();render();});
 $$('#bgBanner [data-bgs]').forEach(x=>x.onclick=()=>{if(!S.bg)return;S.bg.w*=+x.dataset.bgs;render();});
 $('#bgOp').oninput=e=>{if(S.bg){S.bg.op=+e.target.value;render();}};
 $('#bgTake').onclick=()=>{if(!S.bg)return;snapshot();S.b.orient=bgOrient();save();updNorth();updateTopInfo();if(tab==='building')panel();showHint('Tájolás beállítva: '+S.b.orient+'°');};
 $('#bgDone').onclick=bgAdjEnd;
+$('#bgTouch').onclick=()=>{bgTouchImg=!bgTouchImg;$('#bgTouch').textContent=bgTouchImg?'✌ kép':'✌ nézet';};
 $('#moveDone').onclick=()=>{roomMoveEnd();panel();};
 $('#btnUndo').onclick=undo;$('#btnRedo').onclick=redo;
 $('#chkGrid').onchange=$('#gridStep').onchange=$('#chkDim').onchange=()=>render();
@@ -4014,7 +4242,11 @@ $('#segLen').addEventListener('change',e=>{if(e.isTrusted===false)applySegLen(pf
 $$('#segBox [data-dir]').forEach(b=>b.onclick=()=>addSegDir(+b.dataset.dir,pf($('#segLen').value)));
 $('#segUndo').onclick=()=>{draft.pop();guides=[];render();};
 $('#segClose').onclick=()=>{
-  if(draft.length>=4){const a=draft[0],z=draft[draft.length-1],g=Math.hypot(z.x-a.x,z.y-a.y);if(g<0.25){draft.pop();showHint(`Záróhiba: ${Math.round(g*100)} cm (az utolsó pont a kezdőpontra került)`);}}
+  if(draft.length>=4){const a=draft[0],z=draft[draft.length-1],g=Math.hypot(z.x-a.x,z.y-a.y);
+    if(g<0.25){ // záróhiba elosztása (tranzit-szabály): az x-hiba a vízszintes, az y-hiba a függőleges összetevők arányában – a derékszögű falak derékszögűek maradnak
+      const ex=z.x-a.x,ey=z.y-a.y,seg=draft.slice(1).map((q,i)=>({dx:q.x-draft[i].x,dy:q.y-draft[i].y})),sx=seg.reduce((t,d)=>t+Math.abs(d.dx),0)||1,sy=seg.reduce((t,d)=>t+Math.abs(d.dy),0)||1;
+      let cx=a.x,cy=a.y;const nd=[{x:a.x,y:a.y}];seg.forEach(d=>{cx+=d.dx-ex*Math.abs(d.dx)/sx;cy+=d.dy-ey*Math.abs(d.dy)/sy;nd.push({x:r3(cx),y:r3(cy)});});
+      nd.pop();draft=nd;showHint(`Záróhiba: ${Math.round(g*100)} cm – arányosan elosztva a falak között`);}}
   if(draft.length>=3){addPolyRoom(draft);draft=[];guides=[];render();}else alert('Legalább 3 pont kell.');};$('#chkGhost').onchange=()=>render();
 })();
 </script>
