@@ -747,9 +747,11 @@ function detectRel(forSolve=false){
     }
   }
   // ferde (nem tengelyirányú) közös falak: ellentétes irányú, egymással szemben álló falsíkok
+  // (egy kissé elferdült – pl. fallánccal mért – fal egy tengelyirányú fallal is párt alkothat)
   const dg=S.walls.filter(w=>!w.sag&&!inf.has(w)&&!(forSolve&&flex.has(w.roomId))&&wLen(w)>0.05);
-  for(let i=0;i<dg.length;i++)for(let j=i+1;j<dg.length;j++){
-    const w=dg[i],v=dg[j];if(w.roomId===v.roomId||lm.get(w.roomId)!==lm.get(v.roomId))continue;
+  const allS=S.walls.filter(w=>!w.sag&&!(forSolve&&flex.has(w.roomId))&&wLen(w)>0.05);
+  for(let i=0;i<dg.length;i++)for(const v of allS){
+    const w=dg[i];if(v===w||(!inf.has(v)&&dg.indexOf(v)<=i))continue;if(w.roomId===v.roomId||lm.get(w.roomId)!==lm.get(v.roomId))continue;
     const A=wGeo(w),B=wGeo(v);if(A.u.x*B.u.x+A.u.y*B.u.y>-0.99)continue;
     const g=((v.x1+v.x2)/2-w.x1)*A.n.x+((v.y1+v.y2)/2-w.y1)*A.n.y;
     if(!(g>-0.05&&g<Math.max(thOf(w),thOf(v))+0.3))continue;
@@ -1242,17 +1244,34 @@ function openCheckModal(){
 
 /* ===== Két fal sarkának illesztése: mindkettő a metszéspontjukig nyúlik / rövidül ===== */
 function cornerFit(a,b){
-  const ua={x:a.x2-a.x1,y:a.y2-a.y1},ub={x:b.x2-b.x1,y:b.y2-b.y1};
-  const c=ua.x*ub.y-ua.y*ub.x;if(Math.abs(c)<1e-6*Math.hypot(ua.x,ua.y)*Math.hypot(ub.x,ub.y)+1e-9)return 'A két fal párhuzamos – nincs metszéspontjuk.';
-  const t=((b.x1-a.x1)*ub.y-(b.y1-a.y1)*ub.x)/c,X={x:r3(a.x1+ua.x*t),y:r3(a.y1+ua.y*t)};
-  const end=w=>Math.hypot(w.x1-X.x,w.y1-X.y)<Math.hypot(w.x2-X.x,w.y2-X.y)?1:2;
-  const ea=end(a),eb=end(b),pa=ea===1?{x:a.x1,y:a.y1}:{x:a.x2,y:a.y2},pb=eb===1?{x:b.x1,y:b.y1}:{x:b.x2,y:b.y2};
-  if(Math.hypot(pa.x-X.x,pa.y-X.y)>3||Math.hypot(pb.x-X.x,pb.y-X.y)>3)return 'A metszéspont túl messze van (3 m-nél több) – biztosan ezt a két falat jelölted ki?';
-  // a falvégekhez csatlakozó többi falvég is vele mozog (a lánc nem szakad szét)
-  const mv=(p)=>findMatchingPts(p.x,p.y).forEach(({w,end})=>{if(end===1){w.x1=X.x;w.y1=X.y;}else{w.x2=X.x;w.y2=X.y;}});
-  mv(pa);mv(pb);
-  if(ea===1){a.x1=X.x;a.y1=X.y;}else{a.x2=X.x;a.y2=X.y;}
-  if(eb===1){b.x1=X.x;b.y1=X.y;}else{b.x2=X.x;b.y2=X.y;}
+  // célvonal: ugyanabban a helyiségben a másik fal belső síkja; másik helyiség falánál annak külső síkja (közös fal)
+  const lineOf=(o,w)=>{const G=wGeo(o),t=o.roomId!==w.roomId?thOf(o):0;return {p:{x:o.x1+G.n.x*t,y:o.y1+G.n.y*t},u:G.u};};
+  const plan=[];
+  for(const [w,o] of [[a,b],[b,a]]){
+    const G=wGeo(w),T=lineOf(o,w),c=G.u.x*T.u.y-G.u.y*T.u.x;
+    if(Math.abs(c)<1e-4)return 'A két fal párhuzamos – nincs metszéspontjuk.';
+    const k=((T.p.x-w.x1)*T.u.y-(T.p.y-w.y1)*T.u.x)/c,X={x:r3(w.x1+G.u.x*k),y:r3(w.y1+G.u.y*k)};
+    const e=Math.hypot(w.x1-X.x,w.y1-X.y)<Math.hypot(w.x2-X.x,w.y2-X.y)?1:2,p=e===1?{x:w.x1,y:w.y1}:{x:w.x2,y:w.y2};
+    const q=((X.x-w.x1)*(w.x2-w.x1)+(X.y-w.y1)*(w.y2-w.y1))/(wLen(w)**2); // ha a metszéspont a fal belsejébe esik (és a másik fal más helyiségé), ez a fal a cél
+    plan.push({w,o,e,p,X,d:{x:X.x-p.x,y:X.y-p.y},target:o.roomId!==w.roomId&&q>0.02&&q<0.98});
+  }
+  if(plan.some(q=>Math.hypot(q.d.x,q.d.y)>3))return 'A metszéspont túl messze van (3 m-nél több) – biztosan ezt a két falat jelölted ki?';
+  // ha a metszéspont egy másik helyiség falának belsejébe esik, az a fal csak „cél”: nem mozdul
+  const todo=plan.filter(q=>!q.target);
+  const set=(w,e,P)=>{if(e===1){w.x1=r3(P.x);w.y1=r3(P.y);}else{w.x2=r3(P.x);w.y2=r3(P.y);}};
+  const at=(P,rid,skip)=>findMatchingPts(P.x,P.y).filter(m=>m.w.roomId===rid&&!skip.includes(m.w));
+  { // helyi módosítás: az automatikus illesztés itt nem fut, hogy a szomszéd helyiségek ne mozduljanak el
+    todo.forEach(({w,e,p,d,X})=>{
+      if(Math.hypot(d.x,d.y)<1e-4)return;
+      // a sarokban csatlakozó fal (pl. a helyiség alsó fala) nem ferdül el: párhuzamosan eltolódik, a túlsó végéhez kapcsolódó fal pedig vele együtt nyúlik
+      at(p,w.roomId,[a,b]).forEach(m=>{
+        const cw=m.w,fe=m.end===1?2:1,far=fe===2?{x:cw.x2,y:cw.y2}:{x:cw.x1,y:cw.y1};
+        at(far,w.roomId,[cw,a,b]).forEach(f=>set(f.w,f.end,{x:far.x+d.x,y:far.y+d.y}));
+        set(cw,fe,{x:far.x+d.x,y:far.y+d.y});set(cw,m.end,X);
+      });
+      set(w,e,X);
+    });
+  }
   return null;
 }
 
