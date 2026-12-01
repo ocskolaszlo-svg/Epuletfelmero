@@ -464,6 +464,7 @@ function normalize(p){
   if(!p.freqOps)p.freqOps=d.freqOps;
   p.pins=p.pins||[];
   if(!Array.isArray(p.levels)||!p.levels.length)p.levels=d.levels;
+  {const ls=p.levels,kn=ls.map((l,i)=>({l,i,r:levelRank(l.name)})).filter(x=>x.r!=null),so=kn.slice().sort((a,b)=>a.r-b.r||a.i-b.i);kn.forEach((x,k)=>{ls[x.i]=so[k].l;});}
   p.rooms.forEach(r=>{if(!r.level||!p.levels.some(l=>l.id===r.level))r.level=p.levels[0].id;});
   if(!p.levels.some(l=>l.id===p.curLevel))p.curLevel=p.levels[0].id;
   return p;
@@ -1779,11 +1780,17 @@ function fitLevel(){
   if(!B){const c=curLvl();B={minX:c.bx-3,maxX:c.bx+9,minY:c.by-3,maxY:c.by+7};}
   fitTo(B);
 }
+// szint helye a függőleges sorrendben a neve alapján (pince lent, emeletek, tetőtér fent); ismeretlen névnél null
+function levelRank(n){n=String(n||'').toLowerCase();if(/pince|alagsor|szuterén|szuteren/.test(n))return -1;if(/földszint|foldszint|fsz/.test(n))return 0;const m=n.match(/(\d+)\.?\s*emelet/);if(m)return +m[1];if(/emelet/.test(n))return 1;if(/tetőtér|tetoter|padlás|padlas/.test(n))return 50;return null;}
+function sortLevels(){ // a névvel azonosítható szinteket alulról felfelé rendezi, a többi a helyén marad
+  const ls=S.levels,known=ls.map((l,i)=>({l,i,r:levelRank(l.name)})).filter(x=>x.r!=null),sorted=known.slice().sort((a,b)=>a.r-b.r||a.i-b.i);
+  known.forEach((x,k)=>{ls[x.i]=sorted[k].l;});
+}
 function addLevel(name){
   const cur=curLvl(),all=bounds(),rb=boundsOf(levelWalls(cur.id));
   const d=(all&&rb)?(all.maxX-rb.minX)+6:20;
   const nl={id:uid(),name,bx:r2(cur.bx+d),by:cur.by,ref:cur.id,section:null};
-  S.levels.push(nl);S.curLevel=nl.id;updateLevelBtn();
+  S.levels.push(nl);sortLevels();S.curLevel=nl.id;updateLevelBtn();
 }
 // szintek egy sorba: azonos felső él, balról jobbra, egyenletes térközzel (a bázispont együtt mozog)
 function arrangeLevels(){
@@ -1805,11 +1812,13 @@ function openLevelsModal(){
       <td><input data-k="z" data-disto type="text" inputmode="none" autocomplete="off" value="${l.z!=null&&l.z!==''?l.z:''}" placeholder="${hu(levelZ(l))}" style="width:60px" title="Padlószint (m) – üresen: automatikus (belmagasság + padlómagasság alapján)"></td>
       <td><select data-k="ref"><option value="">(előző szint)</option><option value="none" ${l.ref==='none'?'selected':''}>nincs</option>${S.levels.filter(x=>x.id!==l.id).map(x=>`<option value="${x.id}" ${l.ref===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></td>
       <td class="muted">${S.rooms.filter(r=>lvlOf(r)===l.id).length} hely.</td>
+      <td style="white-space:nowrap"><button class="btn" data-a="up" title="Feljebb (a 3D-ben és a gbXML-ben fölötte lévő szint)">▲</button><button class="btn" data-a="dn" title="Lejjebb">▼</button></td>
       <td><button class="btn" data-a="base">Bázispont</button> <button class="btn" data-a="sec">Metszet${l.section?' ✓':''}</button> <button class="btn" data-a="go">Ugrás</button> <button class="btn" data-a="copy" title="Szint másolása (pl. az emelet a földszintből)">Másolás</button> ${S.levels.length>1?'<button class="btn dan" data-a="del">✕</button>':''}</td></tr>`).join('');
   m.innerHTML=`<h3><span>Szintek</span><button class="btn" id="mClose">✕</button></h3>
-    <table style="width:100%"><tr><th></th><th>Név</th><th>Padlószint</th><th>Segédkontúr</th><th></th><th></th></tr>${rows}</table>
+    <table style="width:100%"><tr><th></th><th>Név</th><th>Padlószint</th><th>Segédkontúr</th><th></th><th title="Sorrend alulról felfelé">Sorrend</th><th></th></tr>${rows}</table>
     <div class="row" style="margin-top:10px"><label>Új szint</label><select id="lvNew">${LEVEL_PRESETS.map(n=>`<option>${n}</option>`).join('')}<option value="">Egyéb…</option></select><button class="btn pri" id="lvAdd">+ Hozzáadás</button></div>
     <div class="row"><button class="btn" id="lvArr">Szintek egy sorba rendezése</button></div>
+    <p class="muted">A sorrend alulról felfelé: a lista első sora a legalsó szint (pince), az utolsó a legfelső. A ▲▼ gombokkal igazítható; ebből számolja a padlószintet és a 3D-t.</p>
     <p class="muted">A szintek a vásznon egymás mellett vannak. A bázispont (pl. egy közös sarok vagy lépcső) köti össze őket: a segédkontúrként választott szint külső kontúrja ehhez igazítva, szaggatott vonallal és fogópontokkal jelenik meg az aktuális szinten.</p>`;
   $('#modalWrap').classList.add('open');
   const close=()=>{$('#modalWrap').classList.remove('open');m.classList.remove('wide');render();panel();};
@@ -1824,6 +1833,7 @@ function openLevelsModal(){
       const a=b.dataset.a;
       if(a==='base'){setLevel(l.id);close();fitLevel();setTool('base');showHint('Koppints a bázispontra (pl. közös sarok, lépcső, kémény) – a fogópontok működnek.');}
       else if(a==='go'){setLevel(l.id);close();fitLevel();}
+      else if(a==='up'||a==='dn'){const i=S.levels.indexOf(l),j=a==='up'?i+1:i-1;if(j<0||j>=S.levels.length)return;snapshot();S.levels.splice(i,1);S.levels.splice(j,0,l);save();openLevelsModal();}
       else if(a==='copy'){if(copyLevel(l)){close();fitLevel();}}
       else if(a==='sec'){setLevel(l.id);openSectionModal();}
       else if(a==='del'){
@@ -2766,6 +2776,7 @@ svg.addEventListener('pointerdown',e=>{
 
   if(bgAdjust&&S.bg){snapshot();drag={kind:'bg',last:raw};return;}
   if(tool==='fill'){fillRoomAt(raw);return;}
+  if(tool==='select'&&S.levels.length>1){const c=curLvl(),pxx=view.w/(svg.getBoundingClientRect().width||800);if(Math.hypot(raw.x-c.bx,raw.y-c.by)<pxx*14){snapshot();drag={kind:'base'};showHint('Bázispont mozgatása – a fogópontokhoz tapad.');return;}}
   if(splitMode){const w=splitMode.w,G=wGeo(w),d=Math.abs((raw.x-w.x1)*G.n.x+(raw.y-w.y1)*G.n.y);if(d<thOf(w)+view.w*0.04){drag={kind:'split'};splitDragTo(raw);}return;}
   if(roomMove&&(tool!=='select'||!ptInRoom(raw.x,raw.y,roomMove.r)))roomMoveEnd(); // a helyiségen kívüli koppintás kilép
   if(roomMove&&tool==='select'){
@@ -2938,6 +2949,7 @@ window.addEventListener('pointermove',e=>{
     render();return;
   }
   if(drag.kind==='split'){splitDragTo(raw);return;}
+  if(drag.kind==='base'){const p=snapPt(raw),c=curLvl();c.bx=r3(p.x);c.by=r3(p.y);render();return;}
   if(drag.kind==='bg'){S.bg.cx+=raw.x-drag.last.x;S.bg.cy+=raw.y-drag.last.y;drag.last=raw;render();return;}
   if(drag.kind==='roomMove'){
     const tol=view.w*0.02;drag.acc.x+=raw.x-drag.last.x;drag.acc.y+=raw.y-drag.last.y;drag.last=raw;
@@ -2989,6 +3001,7 @@ window.addEventListener('pointerup',e=>{
   if(drag.kind==='rect'){
     addRectRoom(draft[0],draft[1]);
     draft=[];guides=[];
+  }else if(drag.kind==='base'){save();render();showHint('Bázispont áthelyezve: '+curLvl().name);
   }else if(drag.kind==='split'){
   }else if(drag.kind==='bg'){save();render();
   }else if(drag.kind==='roomMove'){save();render();
