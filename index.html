@@ -1159,6 +1159,40 @@ function loadBgImage(file){
   };img.src=fr.result;};
   fr.readAsDataURL(file);
 }
+function copyTxt(t,btn){
+  const ok=()=>{if(btn){const o=btn.textContent;btn.textContent='✓';btn.classList.add('pri');setTimeout(()=>{btn.textContent=o;btn.classList.remove('pri');},900);}};
+  const fb=()=>{const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.focus();ta.select();ta.setSelectionRange(0,t.length);try{document.execCommand('copy');ok();}catch(e){showHint('Nem sikerült a másolás – jelöld ki kézzel.');}ta.remove();};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fb);else fb();
+}
+function splitAddr(a){
+  a=(a||'').trim();let m=a.match(/^(\d{4})\s+([^,]+?)\s*,\s*(.+)$/);if(m)return{zip:m[1],city:m[2],street:m[3]};
+  m=a.match(/^([^,]+?)\s*,\s*(.+?)\s*,?\s*(\d{4})$/);if(m)return{zip:m[3],city:m[1],street:m[2]};
+  m=a.match(/^(\d{4})\s+(\S+)\s+(.+)$/);if(m)return{zip:m[1],city:m[2],street:m[3]};
+  return{zip:'',city:'',street:a};
+}
+function openInvoiceModal(){
+  const m=$('#modal'),b=S.b,ls=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lw=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+  const item=b.invItem||ls('ef_invItem')||'Épület energetikai tanúsítvány';
+  const price=b.invPrice??ls('ef_invPrice')??'';
+  const cAddr=b.custAddr||b.addr||'';
+  const note=b.invNote||('Helyszín: '+(b.addr||'')+(b.hrsz?', hrsz.: '+b.hrsz:''));
+  const F=[['ivN','Vevő neve',b.cust||''],['ivA','Vevő címe',cAddr],['ivZ','Irányítószám',''],['ivC','Település',''],['ivS','Utca, házszám',''],['ivE','Vevő e-mail',b.custEmail||''],['ivI','Tétel',item],['ivQ','Mennyiség / egység','1 db'],['ivP','Nettó egységár (Ft)',price],['ivM','Megjegyzés',note]];
+  m.innerHTML=`<h3><span>🧾 Számla adatok</span><button class="btn" id="mClose">✕</button></h3>
+    <p class="muted" style="margin-top:0">A ⧉ gomb vágólapra teszi a mezőt – a szamlazz.hu űrlapján csak beilleszted (hosszan nyomva → Beillesztés). A mezők itt is javíthatók, a projektben megmaradnak.</p>
+    ${F.map(([id,l,v])=>`<div class="row"><label>${l}</label>${id==='ivM'?`<textarea id="${id}" rows="2" style="flex:1">${esc(v)}</textarea>`:`<input id="${id}" value="${esc(v)}" ${id==='ivE'?'type="email" inputmode="email"':''}${id==='ivP'?'inputmode="numeric"':''}>`}<button class="btn" data-cp="${id}" title="Másolás">⧉</button></div>`).join('')}
+    <p class="muted" id="ivBr" style="font-size:12px"></p>
+    <div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn" id="ivAll">⧉ Mind egy szövegként</button><a class="btn pri" style="text-decoration:none" href="https://www.szamlazz.hu/szamla/login" target="_blank" rel="noopener">szamlazz.hu megnyitása ↗</a><button class="btn" id="mOk">Kész</button></div>`;
+  $('#modalWrap').classList.add('open');
+  const fill=()=>{const a=splitAddr($('#ivA').value);$('#ivZ').value=a.zip;$('#ivC').value=a.city;$('#ivS').value=a.street;$('#ivBr').textContent=a.zip?'':'A címet nem tudtam szétbontani – ajánlott forma: „6200 Kiskőrös, Ady E. u. 6.”';};
+  fill();$('#ivA').oninput=fill;
+  const keep=()=>{b.cust=$('#ivN').value.trim();const ca=$('#ivA').value.trim();if(ca&&ca!==b.addr)b.custAddr=ca;else delete b.custAddr;b.custEmail=$('#ivE').value.trim()||undefined;
+    const it=$('#ivI').value.trim();b.invItem=it;lw('ef_invItem',it);const pr=$('#ivP').value.trim();b.invPrice=pr;if(pr)lw('ef_invPrice',pr);
+    const nt=$('#ivM').value.trim();if(nt!==('Helyszín: '+(b.addr||'')+(b.hrsz?', hrsz.: '+b.hrsz:'')))b.invNote=nt;else delete b.invNote;save();};
+  m.querySelectorAll('input,textarea').forEach(x=>x.addEventListener('change',keep));
+  m.querySelectorAll('[data-cp]').forEach(x=>x.onclick=()=>copyTxt($('#'+x.dataset.cp).value,x));
+  $('#ivAll').onclick=()=>copyTxt(F.map(([id,l])=>l+': '+$('#'+id).value).join('\n'),$('#ivAll'));
+  $('#mClose').onclick=$('#mOk').onclick=()=>{keep();closeModal();panel();};
+}
 function openOrientModal(){
   const m=$('#modal'),b=S.b,has=!!(S.bg&&bgSrc());
   const q=b.lat&&b.lon?`${b.lat},${b.lon}`:'';
@@ -1678,6 +1712,7 @@ function open3D(){
   const m=$('#modal');m.classList.add('wide');m.style.width='96vw';m.style.height='90vh';
   m.innerHTML=`<h3><span>3D nézet</span><button class="btn" id="mClose">✕</button></h3>
     <div class="row" style="flex-wrap:wrap;gap:12px">
+      <label class="chk" style="width:auto"><input id="v3Persp" type="checkbox" checked> perspektíva</label>
       <label class="chk" style="width:auto"><input id="v3Roof" type="checkbox" checked> tető</label>
       <label class="chk" style="width:auto"><input id="v3Ceil" type="checkbox" checked> födémek</label>
       ${S.levels.map(l=>`<label class="chk" style="width:auto"><input data-v3l="${l.id}" type="checkbox" checked> ${esc(l.name)}</label>`).join('')}
@@ -1728,14 +1763,19 @@ function open3D(){
     gl.bindBuffer(gl.ARRAY_BUFFER,bT);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(T),gl.STATIC_DRAW);nT=T.length/6;
     gl.bindBuffer(gl.ARRAY_BUFFER,bL);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(L),gl.STATIC_DRAW);nL=L.length/6;
   };
-  let yaw=-0.7,pitch=0.55,zoom=1;
+  let yaw=-0.7,pitch=0.42,zoom=1;
   const draw=()=>{
     const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
     if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);}
     gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0.06,0.067,0.08,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
     const sc=Math.min(W,H)/(2.3*span)*zoom,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),kx=sc/(W/2),ky=sc/(H/2),kz=1/(2.2*span);
     // oszlopfolytonos mátrix: x'=kx(cy x−sy y), y'=ky(sp sy x + sp cy y + cp z), z'=kz(cp sy x + cp cy y − sp z)
-    gl.uniformMatrix4fv(uM,false,new Float32Array([kx*cy,ky*sp*sy,kz*cp*sy,0, -kx*sy,ky*sp*cy,kz*cp*cy,0, 0,ky*cp,-kz*sp,0, 0,0,0,1]));
+    if($('#v3Persp')&&$('#v3Persp').checked){
+      // valódi perspektíva: kamera a középpont előtt, 35° látószög (mint egy normál fényképen)
+      const fov=35*Math.PI/180,fv=1/Math.tan(fov/2),asp=W/H,dist=span/Math.sin(fov/2)*1.08/zoom,nr=Math.max(0.05,dist-span*1.6),fr=dist+span*1.6,A=(fr+nr)/(fr-nr),Bc=-2*fr*nr/(fr-nr);
+      const ax=asp>=1?fv/asp:fv,ay=asp>=1?fv:fv*asp;
+      gl.uniformMatrix4fv(uM,false,new Float32Array([ax*cy,ay*sp*sy,A*cp*sy,cp*sy, -ax*sy,ay*sp*cy,A*cp*cy,cp*cy, 0,ay*cp,-A*sp,-sp, 0,0,A*dist+Bc,dist]));
+    }else gl.uniformMatrix4fv(uM,false,new Float32Array([kx*cy,ky*sp*sy,kz*cp*sy,0, -kx*sy,ky*sp*cy,kz*cp*cy,0, 0,ky*cp,-kz*sp,0, 0,0,0,1]));
     const bind=b=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(aP);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(aC);gl.vertexAttribPointer(aC,3,gl.FLOAT,false,24,12);};
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1);bind(bT);gl.drawArrays(gl.TRIANGLES,0,nT);gl.disable(gl.POLYGON_OFFSET_FILL);
     bind(bL);gl.drawArrays(gl.LINES,0,nL);
@@ -1794,14 +1834,20 @@ function addLevel(name){
 }
 // szintek egy sorba: azonos felső él, balról jobbra, egyenletes térközzel (a bázispont együtt mozog)
 function arrangeLevels(){
-  let top=null,nextX=null;const GAP=6;
-  S.levels.forEach(l=>{
-    const ws=levelWalls(l.id),B=boundsOf(ws);
-    if(!B){if(nextX!==null){l.bx=r3(nextX+3);if(top!==null)l.by=r3(top+3);nextX+=GAP+6;}return;}
-    if(top===null){top=B.minY;nextX=B.maxX+GAP;return;}
-    const dx=nextX-B.minX,dy=top-B.minY;
-    ws.forEach(w=>{w.x1=r3(w.x1+dx);w.x2=r3(w.x2+dx);w.y1=r3(w.y1+dy);w.y2=r3(w.y2+dy);});
-    l.bx=r3(l.bx+dx);l.by=r3(l.by+dy);nextX=B.maxX+dx+GAP;
+  // egy sorba, a lista sorrendjében (balról jobbra); függőlegesen a bázispontok egy magasságba kerülnek,
+  // így a pince a fölötte lévő résszel egy vonalban látszik. A Földszint (vagy az első szint) helyben marad.
+  const GAP=6,info=S.levels.map(l=>({l,ws:levelWalls(l.id),B:boundsOf(levelWalls(l.id))}));
+  const anc=info.find(o=>/^földszint/i.test(o.l.name)&&o.B)||info.find(o=>o.B);if(!anc)return;
+  let x=0;const pos=info.map(o=>{const w=o.B?o.B.maxX-o.B.minX:6,p=x;x+=w+GAP;return p;});
+  const ai=info.indexOf(anc),x0=anc.B.minX-pos[ai];
+  info.forEach((o,i)=>{
+    if(o===anc)return;
+    const dx=o.B?x0+pos[i]-o.B.minX:x0+pos[i]+3-o.l.bx,dy=anc.l.by-o.l.by;
+    if(Math.abs(dx)<1e-6&&Math.abs(dy)<1e-6)return;
+    o.ws.forEach(w=>{w.x1=r3(w.x1+dx);w.x2=r3(w.x2+dx);w.y1=r3(w.y1+dy);w.y2=r3(w.y2+dy);});
+    (S.chims||[]).filter(c=>c.level===o.l.id).forEach(c=>{c.x=r3(c.x+dx);c.y=r3(c.y+dy);});
+    (S.notes||[]).filter(n=>n.level===o.l.id).forEach(n=>n.pts.forEach(q=>{q[0]=r3(q[0]+dx);q[1]=r3(q[1]+dy);}));
+    o.l.bx=r3(o.l.bx+dx);o.l.by=r3(o.l.by+dy);
   });
 }
 function openLevelsModal(){
@@ -1819,7 +1865,7 @@ function openLevelsModal(){
     <div class="row" style="margin-top:10px"><label>Új szint</label><select id="lvNew">${LEVEL_PRESETS.map(n=>`<option>${n}</option>`).join('')}<option value="">Egyéb…</option></select><button class="btn pri" id="lvAdd">+ Hozzáadás</button></div>
     <div class="row"><button class="btn" id="lvArr">Szintek egy sorba rendezése</button></div>
     <p class="muted">A sorrend alulról felfelé: a lista első sora a legalsó szint (pince), az utolsó a legfelső. A ▲▼ gombokkal igazítható; ebből számolja a padlószintet és a 3D-t.</p>
-    <p class="muted">A szintek a vásznon egymás mellett vannak. A bázispont (pl. egy közös sarok vagy lépcső) köti össze őket: a segédkontúrként választott szint külső kontúrja ehhez igazítva, szaggatott vonallal és fogópontokkal jelenik meg az aktuális szinten.</p>`;
+    <p class="muted">A „Szintek egy sorba rendezése” a lista sorrendjében egymás mellé teszi a szinteket úgy, hogy a bázispontjaik egy magasságba kerüljenek (a Földszint helyben marad). A szintek a vásznon egymás mellett vannak. A bázispont (pl. egy közös sarok vagy lépcső) köti össze őket: a segédkontúrként választott szint külső kontúrja ehhez igazítva, szaggatott vonallal és fogópontokkal jelenik meg az aktuális szinten.</p>`;
   $('#modalWrap').classList.add('open');
   const close=()=>{$('#modalWrap').classList.remove('open');m.classList.remove('wide');render();panel();};
   $('#mClose').onclick=close;
@@ -3236,6 +3282,7 @@ function panel(){
       <div class="row"><label>Megrendelő</label><input id="bCust" value="${esc(b.cust)}"></div>
       <div class="row"><label>Ingatlan címe</label><input id="bAddr" value="${esc(b.addr)}"></div>
       <div class="row"><label>HRSZ</label><input id="bHrsz" value="${esc(b.hrsz)}"></div>
+      <div class="row"><button class="btn" id="bInv" style="flex:1">🧾 Számla adatok (szamlazz.hu)…</button></div>
       <div class="row"><label>Dátum</label><input id="bDate" type="date" value="${esc(b.date)}"></div>
       <div class="row"><label>GPS</label><input id="bLat" type="text" inputmode="decimal" placeholder="szélesség" value="${b.lat??''}" style="width:96px;flex:1"><input id="bLon" type="text" inputmode="decimal" placeholder="hosszúság" value="${b.lon??''}" style="width:96px;flex:1"><button class="btn" id="bGps" title="Az iPad aktuális helye">📍</button></div>
       <div class="row muted" id="bGpsInfo" style="font-size:12px">${b.lat&&b.lon?`${b.gpsAcc?'pontosság ±'+b.gpsAcc+' m · ':''}<a href="https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lon}" target="_blank" rel="noopener" style="color:#93c5fd">megnyitás térképen</a>`:'A 📍 gomb az iPad helyét veszi át (a felmérés helyszínén nyomd meg).'}</div>
@@ -3258,7 +3305,7 @@ function panel(){
     bind('#bCust','cust');bind('#bAddr','addr');bind('#bHrsz','hrsz');bind('#bDate','date');
     bind('#bOri','orient',1);$('#bOri').addEventListener('change',updNorth);
     const gb=(id,k)=>{$(id).onchange=e=>{const v=pf(e.target.value);b[k]=Number.isFinite(v)?v:null;delete b.gpsAcc;save();};};gb('#bLat','lat');gb('#bLon','lon');
-    $('#bGps').onclick=gpsFetch;$('#bOriBtn').onclick=openOrientModal;bind('#bPm','pm',1);bind('#bTh','defTh',1);
+    $('#bGps').onclick=gpsFetch;$('#bInv').onclick=openInvoiceModal;$('#bOriBtn').onclick=openOrientModal;bind('#bPm','pm',1);bind('#bTh','defTh',1);
     $('#bBm').onchange=e=>{
       const nv=pf(e.target.value)||2.7,ov=b.bm;
       // az eddig alapértéken lévő helyiségek kövessék az új alapot
