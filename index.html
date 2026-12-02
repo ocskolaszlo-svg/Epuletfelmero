@@ -158,6 +158,10 @@ textarea{resize:vertical}
 
 /* Print A4 (a méretezéshez képernyőn is érvényes, de rejtett) */
 #printArea{display:none;position:relative;width:210mm;height:297mm;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;overflow:hidden;user-select:text}
+#modal .sc table,#printArea .sc table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:6px}
+.sc th{text-align:left;font-weight:600;opacity:.75;border-bottom:1px solid #475569;padding:2px 4px}.sc td{border-bottom:1px solid rgba(148,163,184,.25);padding:2px 4px;vertical-align:top}
+.sc td.n{text-align:right;white-space:nowrap}.sc h4{margin:10px 0 3px}.sc tr.sc-bad td{background:rgba(251,191,36,.12)}.sc-w{color:#fbbf24;font-size:11px;white-space:nowrap}
+.p-sc{padding:8mm 9mm;font-size:8pt}#printArea .sc table{font-size:7.5pt}#printArea .sc th{border-bottom:0.3mm solid #000;opacity:1}#printArea .sc td{border-bottom:0.15mm solid #999}#printArea .sc-w{color:#b45309}#printArea .sc tr.sc-bad td{background:#fff3cd}#printArea .sc h4{margin:3mm 0 1mm}
 #printArea.measure{display:block;position:fixed;left:-5000px;top:0}
 .p-left{position:absolute;left:5mm;top:5mm;width:150mm;height:287mm;display:flex;flex-direction:column}
 .p-cust{height:17mm;border:0.3mm solid #000;padding:1mm 1.5mm;font-size:8pt}
@@ -1287,6 +1291,7 @@ function runChecks(){
       if(r.type==='Kültér')return;
       const h=rH(r);if(h<1.8||h>5)add(1,`${nm}: szokatlan belmagasság (${hu(h)} m)`,go);
       if(onGrade(r)&&!r.floor)add(1,`${nm}: talajon fekvő padló – nincs megadva a padló típusa`,go);
+      if(/pince/i.test(r.floor||'')&&onGrade(r)&&S.levels.length>1)add(1,`${nm}: a padló „pince”, de a program nem lát alatta pinceszintet – ellenőrizd a bázispontokat és a hivatkozott szintet (Szintek)`,go);
       if(!r.slab&&zOf(l)>=topZ-0.01&&!levelSec(l.id))add(1,`${nm}: legfelső szint – nincs megadva a födém típusa`,go);
       if(r.type==='Fűtött'&&!getV(r,'heat'))add(2,`${nm}: fűtött, de nincs megadva a fűtés`,go);
       if(r.type!=='Fűtött'&&['heat','cool','vent'].some(k=>getV(r,k)))add(2,`${nm}: ${r.type.toLowerCase()}, mégis van megadva fűtés/hűtés/légtechnika`,go);
@@ -1321,9 +1326,10 @@ function openCheckModal(){
   const ic=['⛔','⚠️','ℹ️'],col=['#f87171','#fbbf24','#93c5fd'],cnt=k=>L.filter(x=>x.sev===k).length;
   m.innerHTML=`<h3><span>Ellenőrzés</span><button class="btn" id="mClose">✕</button></h3>
     <p class="muted">${L.length?`⛔ ${cnt(0)} hiba · ⚠️ ${cnt(1)} hiányzó adat · ℹ️ ${cnt(2)} javaslat – koppints egy sorra, és odaugrik.`:'✅ Nem találtam hibát vagy hiányzó adatot.'}</p>
+    <div class="row" style="margin:0 0 6px"><button class="btn" id="ckSum">📋 Összesítő lista – miből áll az épület</button></div>
     <div style="max-height:60vh;overflow:auto">${L.map((x,i)=>`<div class="chkrow" data-i="${i}" style="display:flex;gap:8px;padding:7px 6px;border-bottom:1px solid var(--bd);cursor:pointer"><span>${ic[x.sev]}</span><span style="color:${col[x.sev]}">${esc(x.txt)}</span></div>`).join('')}</div>`;
   $('#modalWrap').classList.add('open');
-  $('#mClose').onclick=()=>closeModal();
+  $('#mClose').onclick=()=>closeModal();$('#ckSum').onclick=()=>{closeModal();openSelfCheck();};
   m.querySelectorAll('.chkrow').forEach(d=>d.onclick=()=>{
     const g=L[+d.dataset.i].go;closeModal();if(!g)return;
     if(g.orient){openOrientModal();return;}
@@ -3331,7 +3337,7 @@ function panel(){
       <div class="row"><label>Padlómag. (m)</label><input id="bPm" type="number" step="0.05" value="${b.pm}"></div>
       <div class="row"><label>Alap falvast. (m)</label><input id="bTh" type="number" step="0.01" value="${b.defTh||0.30}"></div>
       <p class="muted">Az alap belmagasságtól eltérő helyiségek (Tulajdonságok fül) a nyomtatási lapon pl. „bm: 2,7 / 2,3” formában jelennek meg.</p></div>
-      <div class="sec"><h4>Összesítő</h4>${summaryHtml()}</div>
+      <div class="sec"><h4>Összesítő</h4>${summaryHtml()}<div class="row"><button class="btn" id="bSelfC" style="flex:1">📋 Összesítő lista (önellenőrzés)…</button></div></div>
       <div class="sec"><h4>Megjegyzések a nyomtatási lapra</h4>
       <p class="muted" style="margin-top:-2px">A nyomtatási lap a helyiségeknél megadott falazatot, födémet, padlót, nyílászárókat (darabszámmal) és gépészetet magától felsorolja – ide csak a kiegészítés kell.</p>
       ${[['wallNote','Falazat'],['slabNote','Födém / padló'],['winNote','Nyílászárók'],['heatNote','Fűtés'],['dhwNote','HMV'],['coolNote','Hűtés'],['ventNote','Légtechnika'],['lightNote','Világítás'],['pvNote','Megújuló'],['note','Egyéb megjegyzés']].map(([k,l])=>
@@ -3347,7 +3353,7 @@ function panel(){
     bind('#bCust','cust');bind('#bAddr','addr');bind('#bHrsz','hrsz');bind('#bDate','date');
     bind('#bOri','orient',1);$('#bOri').addEventListener('change',updNorth);
     const gb=(id,k)=>{$(id).onchange=e=>{const v=pf(e.target.value);b[k]=Number.isFinite(v)?v:null;delete b.gpsAcc;save();};};gb('#bLat','lat');gb('#bLon','lon');
-    $('#bGps').onclick=gpsFetch;$('#bInv').onclick=openInvoiceModal;$('#bOriBtn').onclick=openOrientModal;bind('#bPm','pm',1);bind('#bTh','defTh',1);
+    $('#bGps').onclick=gpsFetch;$('#bSelfC').onclick=openSelfCheck;$('#bInv').onclick=openInvoiceModal;$('#bOriBtn').onclick=openOrientModal;bind('#bPm','pm',1);bind('#bTh','defTh',1);
     $('#bBm').onchange=e=>{
       const nv=pf(e.target.value)||2.7,ov=b.bm;
       // az eddig alapértéken lévő helyiségek kövessék az új alapot
@@ -3887,8 +3893,8 @@ ${zones.join('\n')}
 
 const DEF_NAME=/^Helyiség \d+$/;
 function expName(r){return !r.name||DEF_NAME.test(r.name)?'Helyiség':r.name;}
-function exportXls(){
-  const expInt=S.b.expInt!==false;
+function xlsData(all){
+  const expInt=all||S.b.expInt!==false;
   const rel=detectRel(),R=n=>Math.round(n*100)/100,byId=id=>S.rooms.find(x=>x.id===id);
   const rooms=[{0:'Típus',1:'Szint',2:'Név kóddal',5:'Magasság (m)',8:'Nettó terület (m²)',13:'Bérelhető térfogat (m³)'}];
   S.rooms.forEach(r=>{const a=roomArea(r),sc=roomSecCalc(r),h=sc?sc.hAvg:rH(r);rooms.push({0:expName(r),1:lvlName(lvlOf(r)),2:roomCode(r),5:R(h),8:R(sc?sc.area19:a),13:R(sc?sc.vol:a*h)});}); // padlástérnél: 1,90 m feletti terület,: átlagos belmagasság és a metszetből számolt térfogat
@@ -3954,8 +3960,76 @@ function exportXls(){
   const segIdx=new Map(ordered.map((s,i)=>[s,i]));
   const ops=[{0:'Típus',1:'Altípus',3:'Helyiség 1',4:'Helyiség 2',8:'Magasság (m)',9:'Szélesség (m)',10:'Szög (°)',11:'Égtáj'}];
   opRows.map((x,i)=>({x,i,k:x.seg&&segIdx.has(x.seg)?segIdx.get(x.seg):1e9})).sort((a,b)=>a.k-b.k||a.i-b.i).forEach(({x})=>ops.push(x.row));
+  return {rooms,ops,walls,opRows};
+}
+function exportXls(){
+  const {rooms,ops,walls}=xlsData();
   const blob=buildXlsx([{name:'Helyiségek',rows:rooms},{name:'Nyílászárók',rows:ops},{name:'Falak',rows:walls}]);
   deliver(blob,`${fileBase()}_${stamp()}.xlsx`);
+}
+/* ===== Összesítő lista (önellenőrzés): miből áll össze az épület ===== */
+function selfCheckHtml(){
+  const D=xlsData(true),byNo=new Map(S.rooms.map(r=>[roomCode(r),r])),f2=x=>hu(x,2),N=rs=>[...new Set(rs)].sort((a,b)=>a-b).join(', ');
+  const warn=(t)=>`<span class="sc-w" title="${esc(t)}">⚠ ${esc(t)}</span>`;
+  const susp=/terasz|teraz|garázs|garazs|tároló|taroló|pince|padlás|kamra.*fűtetlen|szín|műhely|kazánház/i;
+  // 1) helyiségek
+  const lv=id=>(S.levels.find(l=>l.id===id)||{}).name||'';
+  const rRows=S.rooms.map(r=>{const sc=roomSecCalc(r),a=sc?sc.area:roomArea(r),w=[];
+    if(r.type==='Fűtött'&&!getV(r,'heat'))w.push('nincs fűtés');
+    if(/pince/i.test(r.floor||'')&&onGrade(r))w.push('„pince” padló, de nem lát alatta szintet – bázispont / hivatkozott szint?');
+    if(r.type!=='Fűtött'&&['heat','cool','vent'].some(k=>getV(r,k)))w.push('fűtetlen, mégis van fűtés');
+    if(r.type==='Fűtött'&&(susp.test(r.name||'')||susp.test(r.func||'')))w.push('fűtött? – ellenőrizd a típust');
+    if(r.type!=='Fűtött'&&/szoba|nappali|konyha|fürdő|wc|előszoba|étkező|dolgozó|gardrób|közlekedő/i.test((r.name||'')+' '+(r.func||'')))w.push(r.type.toLowerCase()+'? – ellenőrizd a típust');
+    return `<tr class="${w.length?'sc-bad':''}"><td>${roomNo(r)}</td><td>${esc(r.name||'')}</td><td>${esc(lv(lvlOf(r)))}</td><td>${esc(r.type)}</td><td class="n">${f2(a)}</td><td class="n">${f2(sc?sc.hAvg:rH(r))}</td><td>${esc(r.floor||'–')}${onGrade(r)?' <span class="muted">(talajon)</span>':''}</td><td>${esc(r.slab||'–')}</td><td>${esc(getV(r,'heat')||'–')}</td><td>${w.map(warn).join(' ')}</td></tr>`;}).join('');
+  // 2) falak: kategória × falszerkezet
+  const cat=row=>{const r1=byNo.get(String(row[1])),r2=row[2]?byNo.get(String(row[2])):null,t=String(row[20]||'');
+    if(row[6]==='belső')return heatMix(r1,r2)?'Fűtetlen tér felé':'Belső (fűtött–fűtött / fűtetlen–fűtetlen)';
+    if(/talajjal/.test(t))return 'Talajjal érintkező';if(/lábazat/.test(t))return 'Lábazati fal';
+    if(r1&&r1.type!=='Fűtött')return 'Fűtetlen helyiség külső fala';return 'Külső fal';};
+  const CO=['Külső fal','Lábazati fal','Talajjal érintkező','Fűtetlen tér felé','Fűtetlen helyiség külső fala','Belső (fűtött–fűtött / fűtetlen–fűtetlen)'];
+  const wg=new Map();
+  D.walls.slice(1).forEach(row=>{if(!/^[A-Za-zÁ-ű]/.test(String(row[20]||''))||/^(Födém|Padlásfödém|Tető)/.test(String(row[20])))return;
+    const k=cat(row)+'|'+row[20];if(!wg.has(k))wg.set(k,{net:0,gross:0,len:0,rs:[]});const g=wg.get(k);g.net+=+row[8]||0;g.gross+=+row[9]||0;g.len+=+row[5]||0;g.rs.push(+row[1]);if(row[2])g.rs.push(+row[2]);});
+  const wRows=[...wg.entries()].sort((a,b)=>CO.indexOf(a[0].split('|')[0])-CO.indexOf(b[0].split('|')[0])||a[0].localeCompare(b[0],'hu')).map(([k,g])=>{const [c,t]=k.split('|'),w=[];
+    if((c==='Külső fal'||c==='Fűtetlen tér felé')&&/ 12 cm|  ?1[0-5] cm/.test(t)&&!/hőszig/.test(t))w.push('vékony külső fal – vastagítottad?');
+    if(/^Fal /.test(t))w.push('nincs anyag megadva');
+    return `<tr class="${w.length?'sc-bad':''}"><td>${esc(c)}</td><td>${esc(t)}</td><td class="n">${f2(g.len)}</td><td class="n">${f2(g.net)}</td><td class="n">${f2(g.gross)}</td><td>${N(g.rs)}</td><td>${w.map(warn).join(' ')}</td></tr>`;}).join('');
+  // 3) padló és födém
+  const fg=new Map(),sg=new Map();
+  S.rooms.filter(r=>r.type==='Fűtött').forEach(r=>{const a=roomArea(r),fk=(r.floor||'– nincs megadva')+(onGrade(r)?' · talajon fekvő':' · közbenső / pince fölött');const sk=r.slab||'– nincs megadva';
+    [[fg,fk],[sg,sk]].forEach(([m,k])=>{if(!m.has(k))m.set(k,{a:0,rs:[]});m.get(k).a+=a;m.get(k).rs.push(roomNo(r));});});
+  const hr=(m,lab)=>[...m.entries()].map(([k,g])=>`<tr class="${/nincs megadva/.test(k)?'sc-bad':''}"><td>${lab}</td><td>${esc(k)}</td><td class="n">${f2(g.a)}</td><td>${N(g.rs)}</td></tr>`).join('');
+  // 4) nyílászárók
+  const rel=detectRel(),mixW=new Set();rel.parts.forEach(e=>{if(heatMix(e.A,e.B)){mixW.add(e.w);mixW.add(e.v);}});
+  const og=new Map();
+  S.openings.forEach(o=>{const w=S.walls.find(x=>x.id===o.wallId);if(!w||o.type==='Átjáró')return;const r=S.rooms.find(x=>x.id===w.roomId);
+    const c=mixW.has(w)?'Fűtetlen tér felé':rel.partOf.has(w)?'Belső':r&&r.type!=='Fűtött'?'Fűtetlen helyiségben':'Külső';
+    const k=c+'|'+o.type+(o.alt?' – '+o.alt:'')+'|'+hu(o.ow,2)+' × '+hu(o.oh+(o.sh||0),2);const n=o.cnt||1;
+    if(!og.has(k))og.set(k,{n:0,a:0,rs:[]});const g=og.get(k);g.n+=n;g.a+=n*o.ow*(o.oh+(o.sh||0));if(r)g.rs.push(roomNo(r));});
+  const OO=['Külső','Fűtetlen tér felé','Fűtetlen helyiségben','Belső'];
+  const oRows=[...og.entries()].sort((a,b)=>OO.indexOf(a[0].split('|')[0])-OO.indexOf(b[0].split('|')[0])||a[0].localeCompare(b[0],'hu')).map(([k,g])=>{const [c,t,m]=k.split('|'),w=[];
+    if(c==='Külső'&&/Ajtó – Beltéri/.test(t))w.push('beltéri ajtó külső falon?');if(c==='Belső'&&/Bejárati/.test(t))w.push('bejárati ajtó belső falon?');if(c==='Belső'&&/^Ablak/.test(t))w.push('ablak belső falon?');
+    return `<tr class="${w.length?'sc-bad':''}"><td>${c}</td><td>${esc(t)}</td><td>${m}</td><td class="n">${g.n}</td><td class="n">${f2(g.a)}</td><td>${N(g.rs)}</td><td>${w.map(warn).join(' ')}</td></tr>`;}).join('');
+  // 5) gépészet
+  const sysRows=SYS_KEYS.map(k=>{const m=groupBy(S.rooms.filter(r=>r.type==='Fűtött'),r=>getV(r,k)||'');return [...m.entries()].filter(([v])=>v||k==='heat'||k==='dhw').map(([v,rs])=>`<tr class="${!v&&k==='heat'?'sc-bad':''}"><td>${({heat:'Fűtés',dhw:'HMV',cool:'Hűtés',vent:'Légtechnika',light:'Világítás',ren:'Megújuló'})[k]}</td><td>${esc(v||'–')}</td><td>${N(rs.map(roomNo))}</td></tr>`).join('');}).join('');
+  const {T}=buildSummary();
+  return `<div class="sc">
+   <p><b>${esc(S.b.cust||'')}</b> · ${esc(S.b.addr||'')} · ${esc(S.b.bfunc||'rendeltetés nincs megadva')} · fűtött alapterület <b>${f2(T.h)} m²</b>, fűtött térfogat <b>${f2(T.v)} m³</b>${T.u?` · fűtetlen ${f2(T.u)} m²`:''}</p>
+   <h4>Helyiségek</h4><table><tr><th>#</th><th>Név</th><th>Szint</th><th>Típus</th><th>m²</th><th>bm</th><th>Padló</th><th>Födém</th><th>Fűtés</th><th></th></tr>${rRows}</table>
+   <h4>Falak (falszerkezetenként)</h4><table><tr><th>Kategória</th><th>Szerkezet</th><th>Hossz m</th><th>Nettó m²</th><th>Bruttó m²</th><th>Helyiségek</th><th></th></tr>${wRows}</table>
+   <h4>Padló és födém (fűtött helyiségek)</h4><table><tr><th></th><th>Szerkezet</th><th>m²</th><th>Helyiségek</th></tr>${hr(fg,'Padló')}${hr(sg,'Födém')}</table>
+   <h4>Nyílászárók</h4><table><tr><th>Hely</th><th>Típus</th><th>Méret m</th><th>db</th><th>m²</th><th>Helyiségek</th><th></th></tr>${oRows}</table>
+   <h4>Gépészet (fűtött helyiségek)</h4><table><tr><th></th><th>Rendszer</th><th>Helyiségek</th></tr>${sysRows}</table>
+   <p class="muted">Ugyanazokból az adatokból készül, mint az Excel/gbXML export (a belső falak itt mindig szerepelnek). ⚠ = érdemes ránézni.</p></div>`;
+}
+function openSelfCheck(){
+  const m=$('#modal');m.classList.add('wide');
+  m.innerHTML=`<h3><span>📋 Összesítő lista – miből áll az épület</span><button class="btn" id="mClose">✕</button></h3>
+    <div style="max-height:68vh;overflow:auto">${selfCheckHtml()}</div>
+    <div class="row" style="gap:6px;margin-top:8px"><button class="btn" id="scPrn">🖨 Nyomtatás / PDF</button><button class="btn" id="mOk">Bezár</button></div>`;
+  $('#modalWrap').classList.add('open');
+  $('#mClose').onclick=$('#mOk').onclick=()=>closeModal();
+  $('#scPrn').onclick=()=>{setPage(false);const pa=$('#printArea');pa.style.height='auto';pa.innerHTML=`<div class="p-sc"><h2 style="margin:0 0 2mm">Összesítő lista</h2>${selfCheckHtml()}</div>`;closeModal();setTimeout(()=>{window.print();setTimeout(()=>{pa.style.height='';},500);},120);};
 }
 
 /* A4 Print */
