@@ -1,6 +1,6 @@
 // Épületfelmérő – internet nélküli működés.
 // Az oldalt hálózatról próbálja betölteni (így a frissítés megérkezik), ha nincs net, a tárolt példányt adja.
-const CACHE = 'felmero-v51';
+const CACHE = 'felmero-v52';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -11,7 +11,9 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    fetch(e.request).then(r => {
+    // a saját fájlokat mindig a szervertől kérdezzük meg (no-cache), hogy a böngésző 10 perces gyorstára ne adjon régi verziót
+    (new URL(e.request.url).origin === location.origin ? fetch(e.request.url, { cache: 'no-cache' }) : fetch(e.request)).then(r => {
+      if (!r.ok) return r;
       const copy = r.clone();
       caches.open(CACHE).then(c => c.put(e.request, copy));
       return r;

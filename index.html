@@ -211,7 +211,7 @@ textarea{resize:vertical}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő</span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v52</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -4602,7 +4602,7 @@ window.addEventListener('resize',()=>render());
 
 try{fitFlexRooms();}catch(e){}
 // internet nélküli működés, ha webcímről (HTTPS) fut – pl. GitHub Pages + Bluefy
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
 $$('#toolbar .tb[data-ic]').forEach(decorateTb);updNorth();updResid();setTimeout(updCheckCnt,500);(()=>{let m='text';try{m=localStorage.getItem('ef_tb')||'text';}catch(e){}setTbMode(m);})();
 updateTopInfo();updateUndoBtns();updateLevelBtn();render();panel();
 function updExpIntLbl(){const m=$('#mnExpInt');if(m)m.textContent='Belső szerkezetek exportja: '+(S.b.expInt===false?'ki':'be');}
