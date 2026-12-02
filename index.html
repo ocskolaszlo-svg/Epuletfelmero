@@ -128,6 +128,7 @@ input.mtgt{outline:3px solid #f59e0b!important;outline-offset:1px}
 #numPad.on{display:grid}
 #numPad button{height:50px;font-size:20px;background:#374151;color:#fff;border:1px solid #4b5563;border-radius:8px;touch-action:manipulation}
 #numPad button:active{background:#4b5563}
+#numPad button[data-k="+"],#numPad button[data-k="−"],#numPad button[data-k="×"],#numPad button[data-k="÷"]{background:#1e3a5f;height:42px}
 #numPad .pk-ok{grid-column:span 4;background:#2563eb;border-color:#3b82f6;font-size:17px}
 #measOv{display:none;position:fixed;inset:0;background:rgba(220,38,38,.30);z-index:300;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:12px;touch-action:none;user-select:none}
 #measOv.on{display:flex}
@@ -212,7 +213,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v53</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v54</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -561,7 +562,22 @@ function openProjModal(){
 function uid(){return Math.random().toString(36).slice(2,9);}
 function esc(s){return String(s??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));}
 function r2(n){return Math.round(n*100)/100;}
-const pf=v=>parseFloat(String(v??'').replace(',','.')); // tizedesvessző is elfogadva
+// egyszerű műveletek a mezőkben: + − × ÷ és zárójel (pl. „3,45+0,12”, „2*1,2”, „(4,5-0,38)/2”); tizedesvessző is elfogadva
+function calcExpr(str){
+  let s=String(str??'').replace(/\s+/g,'').replace(/,/g,'.').replace(/[×xX*]/g,'*').replace(/[÷:\/]/g,'/').replace(/[−–]/g,'-');
+  if(!s||!/^[-+*/().\d]+$/.test(s))return NaN;let i=0;
+  const num=()=>{const m=/^\d*\.?\d+|^\d+\.?/.exec(s.slice(i));if(!m)throw 0;i+=m[0].length;return parseFloat(m[0]);};
+  const fac=()=>{if(s[i]==='-'){i++;return -fac();}if(s[i]==='+'){i++;return fac();}if(s[i]==='('){i++;const v=add();if(s[i]!==')')throw 0;i++;return v;}return num();};
+  const mul=()=>{let v=fac();while(s[i]==='*'||s[i]==='/'){const o=s[i++],w=fac();v=o==='*'?v*w:v/w;}return v;};
+  const add=()=>{let v=mul();while(s[i]==='+'||s[i]==='-'){const o=s[i++],w=mul();v=o==='+'?v+w:v-w;}return v;};
+  try{const v=add();return i===s.length&&isFinite(v)?v:NaN;}catch(e){return NaN;}
+}
+const hasOp=v=>/\d\s*[-+*/×x÷:−–]\s*[\d(]|^\s*\(/.test(String(v??''));
+const pf=v=>{if(hasOp(v)){const c=calcExpr(v);if(isFinite(c))return c;}return parseFloat(String(v??'').replace(',','.'));}; // tizedesvessző is elfogadva
+// beíráskor (Enter / mező elhagyása) a művelet helyére az eredmény kerül – még mielőtt a program kiolvasná
+function evalField(el){if(!el||el.tagName!=='INPUT'||!el.matches('[data-disto],[inputmode=decimal],[inputmode=numeric]')||!hasOp(el.value))return;/* csak a számmezőkben (a HRSZ „40722/2” pl. marad) */const c=calcExpr(el.value);if(isFinite(c)){const t=el.value;el.value=String(Math.round(c*1000)/1000);el.title='= '+t;}}
+document.addEventListener('change',e=>evalField(e.target),true);
+document.addEventListener('keydown',e=>{if(e.key==='Enter')evalField(e.target);},true);
 function r3(n){return Math.round(n*1000)/1000;}
 // magyar számformátum: hu(2.70)="2,7", hu(4.2,2,true)="4,20"
 function hu(n,d=2,fixed=false){
@@ -2248,7 +2264,7 @@ let padEl=null,padFresh=true,padTimer=null,padLast={id:null,t:0},padCur=null;
 function padTarget(){const a=document.activeElement;if(a&&a.matches&&a.matches('input[data-disto]'))return a;return padCur&&document.contains(padCur)?padCur:null;}
 function buildPad(){
   padEl=document.createElement('div');padEl.id='numPad';
-  const keys=['7','8','9','⌫','4','5','6','C','1','2','3','±',',','0','00','OK'];
+  const keys=['7','8','9','⌫','4','5','6','C','1','2','3','±',',','0','00','OK','+','−','×','÷'];
   padEl.innerHTML=keys.map(k=>`<button data-k="${k}" class="${k==='OK'?'pk-ok':''}">${k==='OK'?'Tovább ↵':k}</button>`).join('');
   document.body.appendChild(padEl);
   padEl.addEventListener('pointerdown',e=>{e.preventDefault();}); // a mező fókuszban marad
@@ -2260,6 +2276,7 @@ function padKey(k){
   const el=padTarget();if(!el){hidePad();return;}
   let v=padFresh?'':String(el.value);
   if(k==='OK'){
+    evalField(el);
     const list=distoFields(el),i=list.indexOf(el),nextId=list[i+1]?list[i+1].id:null;
     el.dispatchEvent(new Event('change',{bubbles:true}));
     el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
@@ -2271,7 +2288,8 @@ function padKey(k){
   if(k==='⌫')v=String(el.value).slice(0,-1);
   else if(k==='C')v='';
   else if(k==='±')v=String(el.value).startsWith('-')?String(el.value).slice(1):'-'+el.value;
-  else if(k===','){if(!v.includes('.'))v=(v||'0')+'.';}
+  else if(k===','){const last=v.split(/[-+*/]/).pop();if(!last.includes('.'))v=v+(last?'':'0')+'.';}
+  else if('+−×÷'.includes(k)){const op={'+':'+','−':'-','×':'*','÷':'/'}[k];v=padFresh?String(el.value)+op:(/[-+*/]$/.test(v)?v.slice(0,-1):v)+op;}
   else v+=k;
   padFresh=false;padLast={id:el.id,t:Date.now()};
   el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));
@@ -3399,11 +3417,11 @@ function panel(){
       <div class="row"><label>Dátum</label><input id="bDate" type="date" value="${esc(b.date)}"></div>
       <div class="row"><label>GPS</label><input id="bLat" type="text" inputmode="decimal" placeholder="szélesség" value="${b.lat??''}" style="width:96px;flex:1"><input id="bLon" type="text" inputmode="decimal" placeholder="hosszúság" value="${b.lon??''}" style="width:96px;flex:1"><button class="btn" id="bGps" title="Az iPad aktuális helye">📍</button></div>
       <div class="row muted" id="bGpsInfo" style="font-size:12px">${b.lat&&b.lon?`${b.gpsAcc?'pontosság ±'+b.gpsAcc+' m · ':''}<a href="https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lon}" target="_blank" rel="noopener" style="color:#93c5fd">megnyitás térképen</a>`:'A 📍 gomb az iPad helyét veszi át (a felmérés helyszínén nyomd meg).'}</div>
-      <div class="row"><label>Tájolás (°)</label><input id="bOri" type="number" value="${b.orient}"><button class="btn" id="bOriBtn" title="Tájolás beállítása, műholdképpel is">🧭 Beállítás…</button></div>
+      <div class="row"><label>Tájolás (°)</label><input id="bOri" type="text" inputmode="decimal" value="${b.orient}"><button class="btn" id="bOriBtn" title="Tájolás beállítása, műholdképpel is">🧭 Beállítás…</button></div>
       <p class="muted">Tájolás: a rajz „felfelé” iránya hány fokkal tér el északtól, óramutató szerint (0 = a rajz teteje észak). Az Excelben a falak/nyílászárók szöge: 0° É, 90° K, 180° D, 270° Ny.</p>
-      <div class="row"><label>Alap belm. (m)</label><input id="bBm" type="number" step="0.05" value="${b.bm}"></div>
-      <div class="row"><label>Padlómag. (m)</label><input id="bPm" type="number" step="0.05" value="${b.pm}"></div>
-      <div class="row"><label>Alap falvast. (m)</label><input id="bTh" type="number" step="0.01" value="${b.defTh||0.30}"></div>
+      <div class="row"><label>Alap belm. (m)</label><input id="bBm" type="text" inputmode="decimal" step="0.05" value="${b.bm}"></div>
+      <div class="row"><label>Padlómag. (m)</label><input id="bPm" type="text" inputmode="decimal" step="0.05" value="${b.pm}"></div>
+      <div class="row"><label>Alap falvast. (m)</label><input id="bTh" type="text" inputmode="decimal" step="0.01" value="${b.defTh||0.30}"></div>
       <p class="muted">Az alap belmagasságtól eltérő helyiségek (Tulajdonságok fül) a nyomtatási lapon pl. „bm: 2,7 / 2,3” formában jelennek meg.</p></div>
       <div class="sec"><h4>Összesítő</h4>${summaryHtml()}<div class="row"><button class="btn" id="bSelfC" style="flex:1">📋 Összesítő lista (önellenőrzés)…</button></div></div>
       <div class="sec"><h4>Megjegyzések a nyomtatási lapra</h4>
@@ -3411,7 +3429,7 @@ function panel(){
       ${[['wallNote','Falazat'],['slabNote','Födém / padló'],['winNote','Nyílászárók'],['heatNote','Fűtés'],['dhwNote','HMV'],['coolNote','Hűtés'],['ventNote','Légtechnika'],['lightNote','Világítás'],['pvNote','Megújuló'],['note','Egyéb megjegyzés']].map(([k,l])=>
         `<div class="row"><label>${l}</label><textarea data-note="${k}" rows="${Math.min(4,Math.ceil((b[k]||'').length/32)||1)}">${esc(b[k]||'')}</textarea></div>`).join('')}</div>
       <div class="sec"><h4>Export</h4>
-      <div class="row"><label style="flex:1">Szintek közötti illesztési tűrés (gbXML padló/födém)</label><input id="bLvTol" type="number" inputmode="decimal" step="0.01" min="0" max="0.4" style="width:70px" value="${b.lvTol??0.15}"> m</div>
+      <div class="row"><label style="flex:1">Szintek közötti illesztési tűrés (gbXML padló/födém)</label><input id="bLvTol" type="text" inputmode="decimal" step="0.01" min="0" max="0.4" style="width:70px" value="${b.lvTol??0.15}"> m</div>
       <p class="muted" style="margin-top:-4px;font-size:11px">A pince/emelet kontúrja ennyin belül ráigazodik a szomszéd szint falsíkjaira és sarkaira, így a kis elcsúszásból nem lesz keskeny padlócsík vagy szilánk. 0 = kikapcsolva.</p>
       <div class="row"><label class="chk" style="width:auto;flex:1"><input id="bExpInt" type="checkbox" ${b.expInt!==false?'checked':''}> Belső falak és belső nyílászárók az exportban (Excel és gbXML) – a fűtetlen tér felé nézők kikapcsolva is bekerülnek</label></div>
       <div class="row"><label class="chk" style="width:auto;flex:1"><input id="bGbSz" type="checkbox" ${b.gbSizing?'checked':''}> gbXML: méretezési hőmérsékletek (fürdő 24 °C, kamra 16 °C) – kikapcsolva egységesen 20 °C (tanúsítvány)</label></div>
@@ -3463,13 +3481,13 @@ function panel(){
     html+=`<div class="sec"><h4>Kijelölt falak (${ws.length} db)</h4>
       ${ws.length===1?`<div class="row"><label>Belső hossz (m)</label><input id="wLen" data-disto type="text" inputmode="none" autocomplete="off" value="${r2(wLen(w0))}"></div>
       <p class="muted">${(()=>{const rr=S.rooms.find(x=>x.id===w0.roomId);return rr&&isRectRoom(rr)?'Téglalap helyiség: a szemközti oldal is ugyanígy változik.':'A fal vége (és a mögötte lévő falszakaszok) tolódnak el.';})()} A szomszéd helyiségek követik.</p>`:''}
-      <div class="row"><label>Vastagság (m)</label><input id="wTh" type="number" step="0.01" value="${thOf(w0)}"></div>
+      <div class="row"><label>Vastagság (m)</label><input id="wTh" type="text" inputmode="decimal" step="0.01" value="${thOf(w0)}"></div>
       <div class="row" style="flex-wrap:wrap">${[0.10,0.12,0.25,0.30,0.38,0.45,0.50].map(v=>`<button class="btn" data-th="${v}">${Math.round(v*100)}</button>`).join('')}<span class="muted">cm</span></div>
       <p class="muted">Vastagításnál a helyiség belmérete marad, a fal kifelé nő, a szomszédok eltolódnak; a közös fal mindkét oldalon azonos.</p>
       <div class="row"><label>Falazat</label><input id="wMat" list="dl_wall" value="${esc(w0.mat||'')}"></div>
       <datalist id="dl_wall">${WALL_MATS.map(v=>`<option value="${esc(v)}">`).join('')}</datalist>
-      <div class="row"><label>EPS sziget. (m)</label><input id="wEps" type="number" step="0.01" value="${w0.eps||0}"></div>
-      ${ws.length===1?`<div class="row"><label>Ívbelógás (m)</label><input id="wSag" type="number" step="0.05" value="${w0.sag||0}"></div>`:''}
+      <div class="row"><label>EPS sziget. (m)</label><input id="wEps" type="text" inputmode="decimal" step="0.01" value="${w0.eps||0}"></div>
+      ${ws.length===1?`<div class="row"><label>Ívbelógás (m)</label><input id="wSag" type="text" inputmode="decimal" step="0.05" value="${w0.sag||0}"></div>`:''}
       <div class="row"><button class="btn pri" id="wApply">Alkalmaz</button><button class="btn dan" id="wDel">Fal törlése</button></div>
       ${ws.length===2?`<div class="row"><button class="btn" id="wFit" title="Mindkét falat a metszéspontjukig hosszabbítja vagy rövidíti">Sarok illesztése</button>${(m=>m&&(m.b===ws[1]||m.a===ws[1]))(mergeNeighbor(ws[0]))?'<button class="btn" id="wMerge2">Egyesítés</button>':''}</div><p class="muted">Nyitott vagy túlnyúló sarok: a két fal a közös metszéspontjukban találkozik.</p>`:''}
       ${ws.length===1?`<div class="row"><button class="btn" id="wSplit">Fal kettévágása…</button><button class="btn" id="wCham">Sarok letörése…</button>${mergeNeighbor(ws[0])?'<button class="btn" id="wMerge" title="Az egy vonalba eső szomszéd szakasszal egy fallá (kettévágás visszacsinálása)">Egyesítés</button>':''}</div><p class="muted">Pl. ha egy falszakasz egy része külső (30), a többi válaszfal (12): vágd ketté, és a két részt külön vastagíthatod.</p>`:''}
@@ -3488,7 +3506,7 @@ function panel(){
       ${r.flex?'<p class="muted">Kiadódó helyiség: falai a szomszéd helyiségek falaihoz és a homlokzat vonalához igazodnak; itt gyűlnek össze a mérési/építési pontatlanságok. Kottája zárójelben.</p>':''}
       ${isRectRoom(r)&&!r.flex?(()=>{const b=rectBox(r);return `<div class="row"><label>Vízszintes ↔ (m)</label><input id="rW" data-disto type="text" inputmode="none" autocomplete="off" value="${r2(b.x2-b.x1)}"></div>
       <div class="row"><label>Függőleges ↕ (m)</label><input id="rHh" data-disto type="text" inputmode="none" autocomplete="off" value="${r2(b.y2-b.y1)}"></div>`;})():''}
-      <div class="row"><label>Belmagasság (m)</label><input id="rH" type="number" step="0.05" value="${rH(r)}"></div>
+      <div class="row"><label>Belmagasság (m)</label><input id="rH" type="text" inputmode="decimal" step="0.05" value="${rH(r)}"></div>
       ${Object.keys(CATS).filter(k=>k!=='func').map(k=>`<div class="row"><label>${CATS[k].label}</label><input data-rc="${k}" list="dl_${k}" placeholder="—" value="${esc(getV(r,k))}"></div>
         <datalist id="dl_${k}">${catOpts(k).map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join('')}
       ${roomGaps(r).length?`<div class="row" style="color:#fbbf24;gap:8px;flex-wrap:wrap">⚠ A helyiség nincs bezárva (${roomGaps(r).length} hiányzó fal)<button class="btn" id="rCloseGap" title="A hiányzó falszakasz(ok) pótlása; a vastagság a szemben lévő falig mért távolság">Bezárás – hiányzó fal pótlása</button></div>`:''}
