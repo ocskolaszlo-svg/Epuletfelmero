@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v58</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v60</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -1202,6 +1202,7 @@ function cleanupWalls(){
 }
 // talajon fekvő padló? (nem közbenső/pincefödém fölött)
 function onGrade(r){
+  if(r.under==='exposed')return false;
   const l=S.levels.find(x=>x.id===lvlOf(r))||S.levels[0],z=levelZ(l);
   if(z>0.01)return false;
   const lower=S.levels.filter(x=>levelZ(x)<z-0.5);if(!lower.length)return true;
@@ -3727,6 +3728,7 @@ function panel(){
       ${r.flex?'<p class="muted">Kiadódó helyiség: falai a szomszéd helyiségek falaihoz és a homlokzat vonalához igazodnak; itt gyűlnek össze a mérési/építési pontatlanságok. Kottája zárójelben.</p>':''}
       ${isRectRoom(r)&&!r.flex?(()=>{const b=rectBox(r);return `<div class="row"><label>Vízszintes ↔ (m)</label><input id="rW" data-disto type="text" inputmode="none" autocomplete="off" value="${r2(b.x2-b.x1)}"></div>
       <div class="row"><label>Függőleges ↕ (m)</label><input id="rHh" data-disto type="text" inputmode="none" autocomplete="off" value="${r2(b.y2-b.y1)}"></div>`;})():''}
+      <div class="row"><label title="a padlónak az a része, ami alatt nincs helyiség (alápincézetlen rész)">Alatta (ahol nincs helyiség)</label><select id="rUnder"><option value="" ${!r.under?'selected':''}>automatikus</option><option value="grade" ${r.under==='grade'?'selected':''}>talajon fekvő</option><option value="exposed" ${r.under==='exposed'?'selected':''}>alulról szabad (árkád, kocsibeálló)</option></select></div>
       <div class="row"><label>Belmagasság (m)</label><input id="rH" data-disto type="text" inputmode="none" autocomplete="off" value="${rH(r)}"></div>
       ${Object.keys(CATS).filter(k=>k!=='func').map(k=>`<div class="row"><label>${CATS[k].label}</label><input data-rc="${k}" list="dl_${k}" placeholder="—" value="${esc(getV(r,k))}"></div>
         <datalist id="dl_${k}">${catOpts(k).map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join('')}
@@ -3792,6 +3794,7 @@ function panel(){
       if(fl&&tl&&fl.section&&!tl.section&&confirm(`A(z) ${fl.name} szinten van padlástér-metszet. Átkerüljön a(z) ${tl.name} szintre?`)){tl.section=fl.section;fl.section=null;}
       setLevel(to);save();render();panel();showHint(`${grp.size} helyiség áthelyezve: ${lvlName(to)}`);
     };
+    if($('#rUnder'))$('#rUnder').onchange=e=>{snapshot();r.under=e.target.value||undefined;save();render();panel();};
     $('#rH').onchange=e=>{
       snapshot();const v=pf(e.target.value);
       r.height=(!(v>0)||Math.abs(v-S.b.bm)<1e-6)?null:v;
@@ -3995,7 +3998,7 @@ function exportGbxml(opts){
     const sId=id('su'),{az,tilt}=azTilt(pts),rg=rectGeo(pts,az,tilt);
     const opXml=ops.map(o=>`<Opening id="${id('op')}" openingType="${o.kind}" windowTypeIdRef="${o.wt}"><Name>${xe(o.name)}</Name>${S.b.gbOpDetail?`<RectangularGeometry><Width>${f(o.w)}</Width><Height>${f(o.h)}</Height><CartesianPoint><Coordinate>${f(o.off)}</Coordinate><Coordinate>${f(o.sill)}</Coordinate><Coordinate>0.000000</Coordinate></CartesianPoint></RectangularGeometry>`:''}<PlanarGeometry>${pl(o.pts)}</PlanarGeometry></Opening>`).join('');
     const exposed=/Exterior|Roof|Exposed/.test(type)?' exposedToSun="true"':'';
- s3.push({type,pts,ops:ops.map(o=>o.pts),lvl:lvlOf(S.rooms.find(x=>x.id===adj[0].r)||{})});
+ s3.push({type,pts,ops:ops.map(o=>o.pts),lvl:lvlOf(S.rooms.find(x=>x.id===adj[0].r)||{}),con:conName,rooms:adj.map(a=>a.r)});
     surfaces.push({sId,xml:`<Surface id="${sId}" surfaceType="${type}" constructionIdRef="${con(conName)}"${exposed}><Name>${xe(conName)}</Name><RectangularGeometry><Azimuth>${f(az)}</Azimuth><Tilt>${f(tilt)}</Tilt><Width>${f(rg.w)}</Width><Height>${f(rg.h)}</Height>${cp(rg.o)}</RectangularGeometry><PlanarGeometry>${pl(pts)}</PlanarGeometry>${adj.map((a,i)=>`<AdjacentSpaceId spaceIdRef="${sid.get(a.r)}"${a.st?` surfaceType="${a.st}"`:''}/>`).join('')}${opXml}</Surface>`});
     // sorrend a WinWatt-táblában: külső falak égtáj szerint (É→K→D→NY), mindegyik után a nyílászárói; utána belső falak, padló, födém/tető
     const rank=/ExteriorWall|UndergroundWall/.test(type)?0:type==='InteriorWall'?1:/Floor|Slab/.test(type)?2:3;
@@ -4213,8 +4216,8 @@ function exportGbxml(opts){
     lowRooms.forEach((b,bi)=>{const bB=lowB[bi];inter(pB,bB).filter(pc=>!thin(pc)).forEach(pc=>{
       addSurf('InteriorFloor',b.slab?`Födém – ${b.slab}`:'Közbenső födém',orient(pc.map(p=>T(l,fromB(l,p),z0)),DOWN),[{r:r.id,st:'InteriorFloor'},{r:b.id,st:'Ceiling'}]);});});
     const restF=lowRooms.length?mergePieces(diff(pB,lowB).filter(pc=>!thin(pc))):[pB]; // egy darabban: a WinWatt a talajon fekvő padló élhosszát a külső falhoz érő élekből számolja
-    const grade=!lo||z0<=0.01;
-    restF.forEach(pc=>addSurf(grade?'SlabOnGrade':'ExposedFloor',r.floor?`Padló – ${r.floor}`:'Padló',orient(pc.map(p=>T(l,fromB(l,p),z0)),DOWN),[{r:r.id}]));
+    const grade=r.under==='exposed'?false:r.under==='grade'?true:(!lo||z0<=0.01);
+    restF.forEach(pc=>addSurf(grade?'SlabOnGrade':'ExposedFloor',grade?(r.floor?`Padló – ${r.floor}`:'Padló'):(r.under==='exposed'?'Alulról szabad födém (árkád)':(r.floor?`Padló – ${r.floor}`:'Padló')),orient(pc.map(p=>T(l,fromB(l,p),z0)),DOWN),[{r:r.id}]));
     // mennyezet: a fölötte lévő szint helyiségei alatti részt azok padlója már leírta
     const hi=nearLevel(z0,1),upRooms=hi?levelRooms(hi):[];
     const restC=upRooms.length?mergePieces(diff(pB,upRooms.map(u=>snapLv(halfOut(u).map(p=>toB(hi,p)),l))).filter(pc=>!thin(pc))):[pB];
@@ -4389,6 +4392,17 @@ function selfCheckHtml(){
   S.rooms.filter(r=>r.type==='Fűtött').forEach(r=>{const a=roomArea(r),fk=(r.floor||'– nincs megadva')+(onGrade(r)?' · talajon fekvő':' · közbenső / pince fölött');const sk=r.slab||'– nincs megadva';
     [[fg,fk,'floor'],[sg,sk,'slab']].forEach(([m,k,kk])=>{if(!m.has(k))m.set(k,{a:0,rs:[],ids:[],kk,val:r[kk]||''});m.get(k).a+=a;m.get(k).rs.push(roomNo(r));m.get(k).ids.push(r.id);});});
   const hr=(m,lab)=>[...m.entries()].map(([k,g])=>`<tr class="${/nincs megadva/.test(k)?'sc-bad':''}"${H({rooms:g.ids,kind:'cat',key:g.kk,val:g.val},lab+': '+k)}><td>${lab}</td><td>${esc(k)}</td><td class="n">${f2(g.a)}</td><td>${N(g.rs)}</td></tr>`).join('');
+  // 3b) vízszintes határolók úgy, ahogy az exportba (gbXML) kerülnek – a közbenső födém egyszer, a két helyiség közös felületeként
+  let hzRows='';try{
+    const s3=exportGbxml({dry:true})||[],A3=P=>{let x=0,y=0,z=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];x+=(a.Y-b.Y)*(a.Z+b.Z);y+=(a.Z-b.Z)*(a.X+b.X);z+=(a.X-b.X)*(a.Y+b.Y);}return Math.hypot(x,y,z)/2;};
+    const TL={SlabOnGrade:'Talajon fekvő padló',InteriorFloor:'Közbenső födém (két helyiség közös felülete)',Ceiling:'Padlás- / zárófödém',Roof:'Tető',ExposedFloor:'Alulról szabad födém'},ORD=Object.keys(TL),hm=new Map();
+    s3.filter(x=>TL[x.type]).forEach(x=>{const k=x.type+'|'+(x.con||'');if(!hm.has(k))hm.set(k,{a:0,n:0,rs:[]});const g=hm.get(k);g.a+=A3(x.pts);g.n++;(x.rooms||[]).forEach(id=>g.rs.push(id));});
+    hzRows=[...hm.entries()].sort((a,b)=>ORD.indexOf(a[0].split('|')[0])-ORD.indexOf(b[0].split('|')[0])).map(([k,g])=>{const [t,c]=k.split('|'),w=[];
+      if(t==='SlabOnGrade'&&/közbenső|pince|födém/i.test(c))w.push('talajon fekszik, de a típusa közbenső födém – alatta nincs (vagy nem fedi) szint?');
+      if(t==='Ceiling'&&/közbenső/i.test(c))w.push('legfelső födém (fölötte nincs helyiség), de a típusa közbenső – padlásfödém?');
+      if(t==='InteriorFloor'&&/gres|park|laminált|talaj/i.test(c)&&!/födém/i.test(c))w.push('közbenső födém, de padlóburkolat a neve');
+      const ids=[...new Set(g.rs)];return `<tr class="${w.length?'sc-bad':''}"${H({rooms:ids},TL[t]+' · '+c)}><td>${TL[t]}</td><td>${esc(c)}</td><td class="n">${f2(g.a)}</td><td class="n">${g.n}</td><td>${N(ids.map(id=>{const r=S.rooms.find(x=>x.id===id);return r?roomNo(r):0;}))}</td><td>${w.map(warn).join(' ')}</td></tr>`;}).join('');
+  }catch(e){hzRows='';}
   // 4) nyílászárók
   const rel=detectRel(),mixW=new Set();rel.parts.forEach(e=>{if(heatMix(e.A,e.B)){mixW.add(e.w);mixW.add(e.v);}});
   const og=new Map();
@@ -4408,6 +4422,7 @@ function selfCheckHtml(){
    <h4>Helyiségek</h4><table><tr><th>#</th><th>Név</th><th>Szint</th><th>Típus</th><th>m²</th><th>bm</th><th>Padló</th><th>Födém</th><th>Fűtés</th><th></th></tr>${rRows}</table>
    <h4>Falak (falszerkezetenként)</h4><table><tr><th>Kategória</th><th>Szerkezet</th><th>Hossz m</th><th>Nettó m²</th><th>Bruttó m²</th><th>Helyiségek</th><th></th></tr>${wRows}</table>
    <h4>Padló és födém (fűtött helyiségek)</h4><table><tr><th></th><th>Szerkezet</th><th>m²</th><th>Helyiségek</th></tr>${hr(fg,'Padló')}${hr(sg,'Födém')}</table>
+   ${hzRows?`<h4>Padlók, födémek, tető – ahogy a gbXML-be kerülnek</h4><table><tr><th>Határoló</th><th>Szerkezet</th><th>m²</th><th>db</th><th>Helyiségek</th><th></th></tr>${hzRows}</table><p class="muted" style="margin-top:-2px">A két szint közötti födém egyetlen felület: a felső helyiségnek padló, az alsónak mennyezet – nem számolódik kétszer.</p>`:''}
    <h4>Nyílászárók</h4><table><tr><th>Hely</th><th>Típus</th><th>Méret m</th><th>db</th><th>m²</th><th>Helyiségek</th><th></th></tr>${oRows}</table>
    <h4>Gépészet (fűtött helyiségek)</h4><table><tr><th></th><th>Rendszer</th><th>Helyiségek</th></tr>${sysRows}</table>
    <p class="muted">Koppints egy sorra: a rajzon kiemeli (lilával) a hozzá tartozó helyiségeket, falakat vagy nyílászárókat; az alsó sávban a „✎ Csere” gombbal egyszerre ki is cserélheted őket. Ugyanazokból az adatokból készül, mint az Excel/gbXML export (a belső falak itt mindig szerepelnek). ⚠ = érdemes ránézni.</p></div>`;
