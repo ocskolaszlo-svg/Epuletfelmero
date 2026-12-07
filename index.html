@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v62</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v64</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -3996,9 +3996,9 @@ function exportGbxml(opts){
     const ts=pts.map(p=>p.X*ux+p.Y*uy),tmin=Math.min(...ts),i0=ts.indexOf(tmin),w=Math.max(...ts)-tmin||1;
     return {w,h:A/w,o:{X:pts[i0].X,Y:pts[i0].Y,Z:zmin}};
   };
-  const unhSkip=!dry&&!S.b.gbUnhOuter&&S.rooms.some(x=>x.type==='Fűtött'); // fűtetlen helyiség saját (csak hozzá tartozó) határolói nem kellenek
+  const unhSkip=!S.b.gbUnhOuter&&S.rooms.some(x=>x.type==='Fűtött'); // fűtetlen helyiség saját (csak hozzá tartozó) határolói nem kellenek
   const addSurf=(type,conName,pts,adj,ops=[],extra='')=>{
-    if(unhSkip&&adj.length===1){const rr=S.rooms.find(x=>x.id===adj[0].r);if(rr&&rr.type!=='Fűtött')return;}
+    if(unhSkip&&adj.every(a=>{const rr=S.rooms.find(x=>x.id===a.r);return rr&&rr.type!=='Fűtött';}))return; // csak fűtetlen helyiség(ek)hez tartozik
     const sId=id('su'),{az,tilt}=azTilt(pts),rg=rectGeo(pts,az,tilt);
     const opXml=ops.map(o=>`<Opening id="${id('op')}" openingType="${o.kind}" windowTypeIdRef="${o.wt}"><Name>${xe(o.name)}</Name>${S.b.gbOpDetail?`<RectangularGeometry><Width>${f(o.w)}</Width><Height>${f(o.h)}</Height><CartesianPoint><Coordinate>${f(o.off)}</Coordinate><Coordinate>${f(o.sill)}</Coordinate><Coordinate>0.000000</Coordinate></CartesianPoint></RectangularGeometry>`:''}<PlanarGeometry>${pl(o.pts)}</PlanarGeometry></Opening>`).join('');
     const exposed=/Exterior|Roof|Exposed/.test(type)?' exposedToSun="true"':'';
