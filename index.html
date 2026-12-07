@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v60</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v61</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -2800,6 +2800,7 @@ function render(targetSvg=svg,isPrint=false){
     // padló mindig; födém csak ha nem mindenhol azonos
     const meta=[r.floor,slabsDiffer?r.slab:''].filter(Boolean).join(' · ');
     if(meta)lines.push({t:meta,f:0.75,c:isPrint?'#444':'#cbd5e1'});
+    if(r.under==='exposed')lines.push({t:'alatta részben: árkád (alulról szabad)',f:0.7,c:isPrint?'#444':'#fcd34d'});else if(r.under==='grade')lines.push({t:'alatta részben: talaj',f:0.7,c:isPrint?'#444':'#d6d3d1'});
     if(r.flex)lines.push({t:'(kiadódó)',f:0.7,c:isPrint?'#444':'#c4b5fd'});
     if(sc)lines.push({t:`(teljes alapterület zárójelben)`,f:0.62,c:isPrint?'#444':'#fbbf24'});
     if(r.height&&Math.abs(r.height-S.b.bm)>1e-6)lines.push({t:`bm ${hu(r.height)}`,f:0.78,w:'600',c:isPrint?'#000':'#fcd34d'});
@@ -4254,7 +4255,7 @@ function exportGbxml(opts){
     const l=lv(lvlOf(r)),z0=levelZ(l),sc=roomSecCalc(r),a=sc?sc.area19:roomArea(r),vol=sc?sc.vol:roomArea(r)*rH(r);
     const nm=`${gbCode(r)} ${r.name||'Helyiség'}`,fn=gbFunc(r),zid='zn'+sid.get(r.id).slice(2),t=!S.b.gbSizing?20:/fürdő|zuhany/i.test(r.name||'')?24:/kamra|kazán|garázs|tároló/i.test(r.name||'')?16:20; // tanúsítvány: egységesen 20 °C
     zones.push(`<Zone id="${zid}"><Name>${xe(nm)}</Name><DesignHeatT unit="C">${t.toFixed(1)}</DesignHeatT><DesignCoolT unit="C">26.0</DesignCoolT></Zone>`);
-    spaces.push(`<Space id="${sid.get(r.id)}" buildingStoreyIdRef="st_${l.id}" zoneIdRef="${zid}" conditionType="HeatedAndCooled"><Name>${xe(fn)}</Name><Description>${xe(nm)}</Description><Area>${a.toFixed(2)}</Area><Volume>${vol.toFixed(2)}</Volume><PlanarGeometry>${pl(orient(roomPoly(r).map(p=>T(l,p,z0)),UP))}</PlanarGeometry>${bnd.get(r.id).map(x=>x.xml).join('')}</Space>`);
+    spaces.push(`<Space id="${sid.get(r.id)}" buildingStoreyIdRef="st_${l.id}" zoneIdRef="${zid}" conditionType="${r.type==='Fűtött'?'HeatedAndCooled':'Unconditioned'}"><Name>${xe(fn)}</Name><Description>${xe(nm)}</Description><Area>${a.toFixed(2)}</Area><Volume>${vol.toFixed(2)}</Volume><PlanarGeometry>${pl(orient(roomPoly(r).map(p=>T(l,p,z0)),UP))}</PlanarGeometry>${bnd.get(r.id).map(x=>x.xml).join('')}</Space>`);
   });
   const storeys=S.levels.map(l=>`<BuildingStorey id="st_${l.id}"><Name>${xe(l.name)}</Name><Level>${f(levelZ(l))}</Level></BuildingStorey>`).join('');
   const totA=S.rooms.reduce((s,r)=>{const sc=roomSecCalc(r);return s+(sc?sc.area19:roomArea(r));},0);
@@ -4396,12 +4397,13 @@ function selfCheckHtml(){
   let hzRows='';try{
     const s3=exportGbxml({dry:true})||[],A3=P=>{let x=0,y=0,z=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];x+=(a.Y-b.Y)*(a.Z+b.Z);y+=(a.Z-b.Z)*(a.X+b.X);z+=(a.X-b.X)*(a.Y+b.Y);}return Math.hypot(x,y,z)/2;};
     const TL={SlabOnGrade:'Talajon fekvő padló',InteriorFloor:'Közbenső födém (két helyiség közös felülete)',Ceiling:'Padlás- / zárófödém',Roof:'Tető',ExposedFloor:'Alulról szabad födém'},ORD=Object.keys(TL),hm=new Map();
-    s3.filter(x=>TL[x.type]).forEach(x=>{const k=x.type+'|'+(x.con||'');if(!hm.has(k))hm.set(k,{a:0,n:0,rs:[]});const g=hm.get(k);g.a+=A3(x.pts);g.n++;(x.rooms||[]).forEach(id=>g.rs.push(id));});
+    s3.filter(x=>TL[x.type]).forEach(x=>{const k=x.type+'|'+(x.con||'');if(!hm.has(k))hm.set(k,{a:0,n:0,rs:[],own:[]});const g=hm.get(k);g.a+=A3(x.pts);g.n++;(x.rooms||[]).forEach(id=>g.rs.push(id));const ow=x.type==='InteriorFloor'?(x.rooms||[])[1]:(x.rooms||[])[0];if(ow)g.own.push(ow);});
     hzRows=[...hm.entries()].sort((a,b)=>ORD.indexOf(a[0].split('|')[0])-ORD.indexOf(b[0].split('|')[0])).map(([k,g])=>{const [t,c]=k.split('|'),w=[];
       if(t==='SlabOnGrade'&&/közbenső|pince|födém/i.test(c))w.push('talajon fekszik, de a típusa közbenső födém – alatta nincs (vagy nem fedi) szint?');
       if(t==='Ceiling'&&/közbenső/i.test(c))w.push('legfelső födém (fölötte nincs helyiség), de a típusa közbenső – padlásfödém?');
       if(t==='InteriorFloor'&&/gres|park|laminált|talaj/i.test(c)&&!/födém/i.test(c))w.push('közbenső födém, de padlóburkolat a neve');
-      const ids=[...new Set(g.rs)];return `<tr class="${w.length?'sc-bad':''}"${H({rooms:ids},TL[t]+' · '+c)}><td>${TL[t]}</td><td>${esc(c)}</td><td class="n">${f2(g.a)}</td><td class="n">${g.n}</td><td>${N(ids.map(id=>{const r=S.rooms.find(x=>x.id===id);return r?roomNo(r):0;}))}</td><td>${w.map(warn).join(' ')}</td></tr>`;}).join('');
+      const ids=[...new Set(g.rs)],own=[...new Set(g.own)],key=(t==='SlabOnGrade'||t==='ExposedFloor')?'floor':(t==='Roof'?null:'slab'),r0=S.rooms.find(x=>x.id===own[0]);
+      return `<tr class="${w.length?'sc-bad':''}"${key?H({rooms:own,kind:'cat',key,val:r0?r0[key]||'':''},TL[t]+' · '+c):H({rooms:ids},TL[t]+' · '+c)}><td>${TL[t]}</td><td>${esc(c)}</td><td class="n">${f2(g.a)}</td><td class="n">${g.n}</td><td>${N(ids.map(id=>{const r=S.rooms.find(x=>x.id===id);return r?roomNo(r):0;}))}</td><td>${w.map(warn).join(' ')}</td></tr>`;}).join('');
   }catch(e){hzRows='';}
   // 4) nyílászárók
   const rel=detectRel(),mixW=new Set();rel.parts.forEach(e=>{if(heatMix(e.A,e.B)){mixW.add(e.w);mixW.add(e.v);}});
