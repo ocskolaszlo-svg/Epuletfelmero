@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v61</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v62</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -1356,7 +1356,7 @@ function runChecks(){
       if(DEF_NAME.test(r.name))add(1,`${nm}: nincs megadva a funkció / név`,go);
       if(r.type==='Kültér')return;
       const h=rH(r);if(h<1.8||h>5)add(1,`${nm}: szokatlan belmagasság (${hu(h)} m)`,go);
-      if(onGrade(r)&&!r.floor)add(1,`${nm}: talajon fekvő padló – nincs megadva a padló típusa`,go);
+      if(onGrade(r)&&!r.floor&&r.type==='Fűtött')add(1,`${nm}: talajon fekvő padló – nincs megadva a padló típusa`,go);
       if(/pince/i.test(r.floor||'')&&onGrade(r)&&S.levels.length>1)add(1,`${nm}: a padló „pince”, de a program nem lát alatta pinceszintet – ellenőrizd a bázispontokat és a hivatkozott szintet (Szintek)`,go);
       if(!r.slab&&zOf(l)>=topZ-0.01&&!levelSec(l.id))add(1,`${nm}: legfelső szint – nincs megadva a födém típusa`,go);
       if(r.type==='Fűtött'&&!getV(r,'heat'))add(2,`${nm}: fűtött, de nincs megadva a fűtés`,go);
@@ -3652,6 +3652,7 @@ function panel(){
       ${[['wallNote','Falazat'],['slabNote','Födém / padló'],['winNote','Nyílászárók'],['heatNote','Fűtés'],['dhwNote','HMV'],['coolNote','Hűtés'],['ventNote','Légtechnika'],['lightNote','Világítás'],['pvNote','Megújuló'],['note','Egyéb megjegyzés']].map(([k,l])=>
         `<div class="row"><label>${l}</label><textarea data-note="${k}" rows="${Math.min(4,Math.ceil((b[k]||'').length/32)||1)}">${esc(b[k]||'')}</textarea></div>`).join('')}</div>
       <div class="sec"><h4>Export</h4>
+      <div class="row"><label class="chk" style="width:auto;flex:1"><input id="bUnhOut" type="checkbox" ${b.gbUnhOuter?'checked':''}> gbXML: a fűtetlen helyiségek saját külső határolói is (külső fal, padló, födém, nyílászárók) – kikapcsolva csak a fűtött helyiségekkel közös falaik mennek át</label></div>
       <div class="row"><label style="flex:1">Szintek közötti illesztési tűrés (gbXML padló/födém)</label><input id="bLvTol" type="text" inputmode="decimal" step="0.01" min="0" max="0.4" style="width:70px" value="${b.lvTol??0.15}"> m</div>
       <p class="muted" style="margin-top:-4px;font-size:11px">A pince/emelet kontúrja ennyin belül ráigazodik a szomszéd szint falsíkjaira és sarkaira, így a kis elcsúszásból nem lesz keskeny padlócsík vagy szilánk. 0 = kikapcsolva.</p>
       <div class="row"><label class="chk" style="width:auto;flex:1"><input id="bExpInt" type="checkbox" ${b.expInt!==false?'checked':''}> Belső falak és belső nyílászárók az exportban (Excel és gbXML) – a fűtetlen tér felé nézők kikapcsolva is bekerülnek</label></div>
@@ -3672,7 +3673,7 @@ function panel(){
       b.bm=nv;save();render();
     };
     p.querySelectorAll('[data-note]').forEach(t=>t.onchange=()=>{b[t.dataset.note]=t.value;save();});
-    $('#pXls').onclick=exportXls;if($('#bPrJ'))$('#bPrJ').onchange=e=>{S.b.printJoined=e.target.checked;save();};$('#pGbx').onclick=exportGbxml;$('#pPrn').onclick=printA4;if($('#bLvTol'))$('#bLvTol').onchange=e=>{const v=pf(e.target.value);S.b.lvTol=isFinite(v)?Math.max(0,Math.min(0.4,v)):0.15;save();};if($('#bExpInt'))$('#bExpInt').onchange=e=>{S.b.expInt=e.target.checked;save();updExpIntLbl();};if($('#bGbOp'))$('#bGbOp').onchange=e=>{S.b.gbOpDetail=e.target.checked;save();};if($('#bGbSz'))$('#bGbSz').onchange=e=>{S.b.gbSizing=e.target.checked;save();};$('#pPlan').onclick=printPlan;
+    $('#pXls').onclick=exportXls;if($('#bPrJ'))$('#bPrJ').onchange=e=>{S.b.printJoined=e.target.checked;save();};$('#pGbx').onclick=exportGbxml;$('#pPrn').onclick=printA4;if($('#bUnhOut'))$('#bUnhOut').onchange=e=>{S.b.gbUnhOuter=e.target.checked;save();};if($('#bLvTol'))$('#bLvTol').onchange=e=>{const v=pf(e.target.value);S.b.lvTol=isFinite(v)?Math.max(0,Math.min(0.4,v)):0.15;save();};if($('#bExpInt'))$('#bExpInt').onchange=e=>{S.b.expInt=e.target.checked;save();updExpIntLbl();};if($('#bGbOp'))$('#bGbOp').onchange=e=>{S.b.gbOpDetail=e.target.checked;save();};if($('#bGbSz'))$('#bGbSz').onchange=e=>{S.b.gbSizing=e.target.checked;save();};$('#pPlan').onclick=printPlan;
     return;
   }
   // Props tab
@@ -3995,7 +3996,9 @@ function exportGbxml(opts){
     const ts=pts.map(p=>p.X*ux+p.Y*uy),tmin=Math.min(...ts),i0=ts.indexOf(tmin),w=Math.max(...ts)-tmin||1;
     return {w,h:A/w,o:{X:pts[i0].X,Y:pts[i0].Y,Z:zmin}};
   };
+  const unhSkip=!dry&&!S.b.gbUnhOuter&&S.rooms.some(x=>x.type==='Fűtött'); // fűtetlen helyiség saját (csak hozzá tartozó) határolói nem kellenek
   const addSurf=(type,conName,pts,adj,ops=[],extra='')=>{
+    if(unhSkip&&adj.length===1){const rr=S.rooms.find(x=>x.id===adj[0].r);if(rr&&rr.type!=='Fűtött')return;}
     const sId=id('su'),{az,tilt}=azTilt(pts),rg=rectGeo(pts,az,tilt);
     const opXml=ops.map(o=>`<Opening id="${id('op')}" openingType="${o.kind}" windowTypeIdRef="${o.wt}"><Name>${xe(o.name)}</Name>${S.b.gbOpDetail?`<RectangularGeometry><Width>${f(o.w)}</Width><Height>${f(o.h)}</Height><CartesianPoint><Coordinate>${f(o.off)}</Coordinate><Coordinate>${f(o.sill)}</Coordinate><Coordinate>0.000000</Coordinate></CartesianPoint></RectangularGeometry>`:''}<PlanarGeometry>${pl(o.pts)}</PlanarGeometry></Opening>`).join('');
     const exposed=/Exterior|Roof|Exposed/.test(type)?' exposedToSun="true"':'';
