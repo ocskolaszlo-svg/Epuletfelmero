@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v64</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v65</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -1903,10 +1903,11 @@ function open3D(){
       <label class="chk" style="width:auto"><input id="v3Persp" type="checkbox" checked> perspektíva</label>
       <label class="chk" style="width:auto"><input id="v3Roof" type="checkbox" checked> tető</label>
       <label class="chk" style="width:auto"><input id="v3Ceil" type="checkbox" checked> födémek</label>
+      <label class="chk" style="width:auto"><input id="v3Gnd" type="checkbox" checked> terepszint</label>
       ${S.levels.map(l=>`<label class="chk" style="width:auto"><input data-v3l="${l.id}" type="checkbox" checked> ${esc(l.name)}</label>`).join('')}
       <span class="muted">Forgatás: húzás · nagyítás: két ujj / görgő</span></div>
     <canvas id="v3c" style="display:block;width:100%;height:calc(90vh - 130px);background:#0f1115;border-radius:6px;touch-action:none"></canvas>
-    <div class="muted" style="font-size:12px">■ <span style="color:#e8a87c">külső fal</span> ■ <span style="color:#cfd3d8">belső fal</span> ■ <span style="color:#e57373">tető</span> ■ <span style="color:#90caf9">padlás-/zárófödém</span> ■ <span style="color:#a5d6a7">közbenső födém</span> ■ <span style="color:#8d6e63">talajon fekvő padló</span> ■ <span style="color:#ffd54f">alulról szabad födém</span> ■ <span style="color:#38bdf8">nyílászáró</span></div>`;
+    <div class="muted" style="font-size:12px">■ <span style="color:#e8a87c">külső fal</span> ■ <span style="color:#c08a6a">talajjal érintkező fal</span> ■ <span style="color:#cfd3d8">belső fal</span> ■ <span style="color:#e57373">tető</span> ■ <span style="color:#90caf9">padlás-/zárófödém</span> ■ <span style="color:#a5d6a7">közbenső födém</span> ■ <span style="color:#8d6e63">talajon fekvő padló</span> ■ <span style="color:#ffd54f">alulról szabad födém</span> ■ <span style="color:#38bdf8">nyílászáró</span> ■ <span style="color:#4ade80">terepszint (áttetsző)</span></div>`;
   $('#modalWrap').classList.add('open');
   const close=()=>{$('#modalWrap').classList.remove('open');m.classList.remove('wide');m.style.width='';m.style.height='';};
   $('#mClose').onclick=close;
@@ -1933,11 +1934,11 @@ function open3D(){
     return out;};
   const LGT=(()=>{const v=[0.35,-0.55,0.75],l=Math.hypot(...v);return v.map(x=>x/l);})();
   const vs=`attribute vec3 p;attribute vec3 c;uniform mat4 M;varying vec3 vc;void main(){gl_Position=M*vec4(p,1.0);vc=c;}`;
-  const fs=`precision mediump float;varying vec3 vc;void main(){gl_FragColor=vec4(vc,1.0);}`;
+  const fs=`precision mediump float;varying vec3 vc;uniform float uA;void main(){gl_FragColor=vec4(vc,uA);}`;
   const sh=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);return s;};
   const pg=gl.createProgram();gl.attachShader(pg,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pg,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pg);gl.useProgram(pg);
-  const aP=gl.getAttribLocation(pg,'p'),aC=gl.getAttribLocation(pg,'c'),uM=gl.getUniformLocation(pg,'M');
-  const bT=gl.createBuffer(),bL=gl.createBuffer();let nT=0,nL=0;
+  const aP=gl.getAttribLocation(pg,'p'),aC=gl.getAttribLocation(pg,'c'),uM=gl.getUniformLocation(pg,'M'),uA=gl.getUniformLocation(pg,'uA');
+  const bT=gl.createBuffer(),bL=gl.createBuffer(),bG=gl.createBuffer();let nT=0,nL=0,nG=0;
   const build=()=>{
     const showL=new Set([...m.querySelectorAll('[data-v3l]')].filter(i=>i.checked).map(i=>i.dataset.v3l));
     const roof=$('#v3Roof').checked,ceil=$('#v3Ceil').checked,T=[],L=[];
@@ -1949,6 +1950,9 @@ function open3D(){
       const n=newell(s.pts),e=0.015;s.ops.forEach(o=>{poly(o,hex('#38bdf8'),n.map(v=>v*e));poly(o,hex('#38bdf8'),n.map(v=>-v*e));});
     });
     gl.bindBuffer(gl.ARRAY_BUFFER,bT);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(T),gl.STATIC_DRAW);nT=T.length/6;
+    const G=[];if($('#v3Gnd')&&$('#v3Gnd').checked){const z=terrainZ(),mg=span*0.35,x0=mn('X')-mg,x1=mx('X')+mg,y0=mn('Y')-mg,y1=mx('Y')+mg,c=hex('#4ade80');
+      [[x0,y0],[x1,y0],[x1,y1],[x0,y0],[x1,y1],[x0,y1]].forEach(([x,y])=>put(G,{X:x,Y:y,Z:z},c,[0,0,0]));}
+    gl.bindBuffer(gl.ARRAY_BUFFER,bG);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(G),gl.STATIC_DRAW);nG=G.length/6;
     gl.bindBuffer(gl.ARRAY_BUFFER,bL);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(L),gl.STATIC_DRAW);nL=L.length/6;
   };
   let yaw=-0.7,pitch=0.42,zoom=1;
@@ -1965,8 +1969,9 @@ function open3D(){
       gl.uniformMatrix4fv(uM,false,new Float32Array([ax*cy,ay*sp*sy,A*cp*sy,cp*sy, -ax*sy,ay*sp*cy,A*cp*cy,cp*cy, 0,ay*cp,-A*sp,-sp, 0,0,A*dist+Bc,dist]));
     }else gl.uniformMatrix4fv(uM,false,new Float32Array([kx*cy,ky*sp*sy,kz*cp*sy,0, -kx*sy,ky*sp*cy,kz*cp*cy,0, 0,ky*cp,-kz*sp,0, 0,0,0,1]));
     const bind=b=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(aP);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(aC);gl.vertexAttribPointer(aC,3,gl.FLOAT,false,24,12);};
-    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1);bind(bT);gl.drawArrays(gl.TRIANGLES,0,nT);gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.uniform1f(uA,1.0);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1);bind(bT);gl.drawArrays(gl.TRIANGLES,0,nT);gl.disable(gl.POLYGON_OFFSET_FILL);
     bind(bL);gl.drawArrays(gl.LINES,0,nL);
+    if(nG){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(uA,0.28);bind(bG);gl.drawArrays(gl.TRIANGLES,0,nG);gl.depthMask(true);gl.disable(gl.BLEND);}
   };
   m.querySelectorAll('input[type=checkbox]').forEach(i=>i.onchange=()=>{build();draw();});
   build();
@@ -2052,7 +2057,7 @@ function openLevelsModal(){
     <table style="width:100%"><tr><th></th><th>Név</th><th>Padlószint</th><th>Segédkontúr</th><th></th><th title="Sorrend alulról felfelé">Sorrend</th><th></th></tr>${rows}</table>
     <div class="row" style="margin-top:10px"><label>Új szint</label><select id="lvNew">${LEVEL_PRESETS.map(n=>`<option>${n}</option>`).join('')}<option value="">Egyéb…</option></select><button class="btn pri" id="lvAdd">+ Hozzáadás</button></div>
     <div class="row"><button class="btn" id="lvArr">Szintek egy sorba rendezése</button></div>
-    ${(()=>{const g=S.levels.map(l=>[l,gradeH(l)]).filter(x=>x[1]>0);return g.length?`<p class="muted">Talaj: a terep a földszint padlója alatt a padlómagasságnyira (${hu(+S.b.pm||0)} m) van. ${g.map(([l,v])=>`${esc(l.name)}: a külső fal ${hu(v)} m-ig talajjal érintkező, fölötte lábazati fal`).join('; ')}. A padlószint átírásával igazítható.</p>`:'';})()}
+    ${(()=>{const g=S.levels.map(l=>[l,gradeH(l)]).filter(x=>x[1]>0);return g.length?`<p class="muted">Talaj: a terep a földszint padlója alatt a padlómagasságnyira (${hu(+S.b.pm||0)} m) van, ${hu(terrainZ(),2)} m szinten. ${g.map(([l,v])=>`${esc(l.name)}: a külső fal ${hu(v)} m-ig talajjal érintkező, fölötte lábazati fal`).join('; ')}. A padlószint átírásával igazítható.</p>`:'';})()}
     <p class="muted">A sorrend alulról felfelé: a lista első sora a legalsó szint (pince), az utolsó a legfelső. A ▲▼ gombokkal igazítható; ebből számolja a padlószintet és a 3D-t.</p>
     <p class="muted">A „Szintek egy sorba rendezése” a lista sorrendjében egymás mellé teszi a szinteket úgy, hogy a bázispontjaik egy magasságba kerüljenek (a Földszint helyben marad). A szintek a vásznon egymás mellett vannak. A bázispont (pl. egy közös sarok vagy lépcső) köti össze őket: a segédkontúrként választott szint külső kontúrja ehhez igazítva, szaggatott vonallal és fogópontokkal jelenik meg az aktuális szinten.</p>`;
   $('#modalWrap').classList.add('open');
@@ -3652,6 +3657,7 @@ function panel(){
       ${[['wallNote','Falazat'],['slabNote','Födém / padló'],['winNote','Nyílászárók'],['heatNote','Fűtés'],['dhwNote','HMV'],['coolNote','Hűtés'],['ventNote','Légtechnika'],['lightNote','Világítás'],['pvNote','Megújuló'],['note','Egyéb megjegyzés']].map(([k,l])=>
         `<div class="row"><label>${l}</label><textarea data-note="${k}" rows="${Math.min(4,Math.ceil((b[k]||'').length/32)||1)}">${esc(b[k]||'')}</textarea></div>`).join('')}</div>
       <div class="sec"><h4>Export</h4>
+      <div class="row"><label class="chk" style="width:auto;flex:1"><input id="bExpSlab" type="checkbox" ${b.expSlab!==false?'checked':''}> gbXML: belső (fűtött–fűtött) közbenső födémek – a fűtetlen tér felé (pl. fűtetlen pince fölött) lévők kikapcsolva is átmennek</label></div>
       <div class="row"><label class="chk" style="width:auto;flex:1"><input id="bUnhOut" type="checkbox" ${b.gbUnhOuter?'checked':''}> gbXML: a fűtetlen helyiségek saját külső határolói is (külső fal, padló, födém, nyílászárók) – kikapcsolva csak a fűtött helyiségekkel közös falaik mennek át</label></div>
       <div class="row"><label style="flex:1">Szintek közötti illesztési tűrés (gbXML padló/födém)</label><input id="bLvTol" type="text" inputmode="decimal" step="0.01" min="0" max="0.4" style="width:70px" value="${b.lvTol??0.15}"> m</div>
       <p class="muted" style="margin-top:-4px;font-size:11px">A pince/emelet kontúrja ennyin belül ráigazodik a szomszéd szint falsíkjaira és sarkaira, így a kis elcsúszásból nem lesz keskeny padlócsík vagy szilánk. 0 = kikapcsolva.</p>
@@ -3673,7 +3679,7 @@ function panel(){
       b.bm=nv;save();render();
     };
     p.querySelectorAll('[data-note]').forEach(t=>t.onchange=()=>{b[t.dataset.note]=t.value;save();});
-    $('#pXls').onclick=exportXls;if($('#bPrJ'))$('#bPrJ').onchange=e=>{S.b.printJoined=e.target.checked;save();};$('#pGbx').onclick=exportGbxml;$('#pPrn').onclick=printA4;if($('#bUnhOut'))$('#bUnhOut').onchange=e=>{S.b.gbUnhOuter=e.target.checked;save();};if($('#bLvTol'))$('#bLvTol').onchange=e=>{const v=pf(e.target.value);S.b.lvTol=isFinite(v)?Math.max(0,Math.min(0.4,v)):0.15;save();};if($('#bExpInt'))$('#bExpInt').onchange=e=>{S.b.expInt=e.target.checked;save();updExpIntLbl();};if($('#bGbOp'))$('#bGbOp').onchange=e=>{S.b.gbOpDetail=e.target.checked;save();};if($('#bGbSz'))$('#bGbSz').onchange=e=>{S.b.gbSizing=e.target.checked;save();};$('#pPlan').onclick=printPlan;
+    $('#pXls').onclick=exportXls;if($('#bPrJ'))$('#bPrJ').onchange=e=>{S.b.printJoined=e.target.checked;save();};$('#pGbx').onclick=exportGbxml;$('#pPrn').onclick=printA4;if($('#bExpSlab'))$('#bExpSlab').onchange=e=>{S.b.expSlab=e.target.checked;save();};if($('#bUnhOut'))$('#bUnhOut').onchange=e=>{S.b.gbUnhOuter=e.target.checked;save();};if($('#bLvTol'))$('#bLvTol').onchange=e=>{const v=pf(e.target.value);S.b.lvTol=isFinite(v)?Math.max(0,Math.min(0.4,v)):0.15;save();};if($('#bExpInt'))$('#bExpInt').onchange=e=>{S.b.expInt=e.target.checked;save();updExpIntLbl();};if($('#bGbOp'))$('#bGbOp').onchange=e=>{S.b.gbOpDetail=e.target.checked;save();};if($('#bGbSz'))$('#bGbSz').onchange=e=>{S.b.gbSizing=e.target.checked;save();};$('#pPlan').onclick=printPlan;
     return;
   }
   // Props tab
@@ -3932,7 +3938,9 @@ function egtaj(az){return EGTAJ[Math.round(((az%360)+360)%360/45)%8];}
    Koordináták: X kelet, Y észak, Z fel; a rajz tájolását (S.b.orient) beleszámoljuk. */
 // a terep magassága a szint padlója felett (m): a földszint padlója a padlómagassággal (pm) van a terep felett;
 // ami ennél mélyebben van (pince, alagsor), annak külső falai a terepig talajjal érintkeznek, fölötte lábazati fal
-function gradeH(l){if(!l)return 0;const g=-(+S.b.pm||0)-levelZ(l);return g>0.02?Math.round(g*1000)/1000:0;}
+// a terep szintje: a földszint padlója alatt a padlómagasságnyira (ha a földszint padlószintje kézzel meg van adva, ahhoz képest)
+function terrainZ(){const g=S.levels.find(l=>/^földszint/i.test(l.name))||S.levels.find(l=>l.id==='L0')||S.levels.find(l=>levelZ(l)>=-0.01)||S.levels[0];return (g?levelZ(g):0)-(+S.b.pm||0);}
+function gradeH(l){if(!l)return 0;const g=terrainZ()-levelZ(l);return g>0.02?Math.round(g*1000)/1000:0;}
 function levelZ(l){
   if(l.z!==undefined&&l.z!==null&&l.z!==''&&isFinite(+l.z))return +l.z;
   const hOf=L=>{const rs=S.rooms.filter(r=>lvlOf(r)===L.id);return rs.length?Math.max(...rs.map(r=>rH(r))):S.b.bm;};
@@ -3998,6 +4006,7 @@ function exportGbxml(opts){
   };
   const unhSkip=!S.b.gbUnhOuter&&S.rooms.some(x=>x.type==='Fűtött'); // fűtetlen helyiség saját (csak hozzá tartozó) határolói nem kellenek
   const addSurf=(type,conName,pts,adj,ops=[],extra='')=>{
+    if(type==='InteriorFloor'&&S.b.expSlab===false&&adj.every(a=>{const rr=S.rooms.find(x=>x.id===a.r);return rr&&rr.type==='Fűtött';}))return; // fűtött–fűtött közbenső födém kikapcsolva
     if(unhSkip&&adj.every(a=>{const rr=S.rooms.find(x=>x.id===a.r);return rr&&rr.type!=='Fűtött';}))return; // csak fűtetlen helyiség(ek)hez tartozik
     const sId=id('su'),{az,tilt}=azTilt(pts),rg=rectGeo(pts,az,tilt);
     const opXml=ops.map(o=>`<Opening id="${id('op')}" openingType="${o.kind}" windowTypeIdRef="${o.wt}"><Name>${xe(o.name)}</Name>${S.b.gbOpDetail?`<RectangularGeometry><Width>${f(o.w)}</Width><Height>${f(o.h)}</Height><CartesianPoint><Coordinate>${f(o.off)}</Coordinate><Coordinate>${f(o.sill)}</Coordinate><Coordinate>0.000000</Coordinate></CartesianPoint></RectangularGeometry>`:''}<PlanarGeometry>${pl(o.pts)}</PlanarGeometry></Opening>`).join('');
@@ -4268,7 +4277,9 @@ function exportGbxml(opts){
   const xml=`<?xml version="1.0" encoding="UTF-8"?>
 <gbXML xmlns="http://www.gbxml.org/schema" version="7.03" useSIUnitsForResults="true" temperatureUnit="C" lengthUnit="Meters" areaUnit="SquareMeters" volumeUnit="CubicMeters" SurfaceReferenceLocation="InteriorSurface">
 <Campus id="ca0001"><Name>${xe(S.b.addr||'Felmérés')}</Name><Location><Name>${xe(S.b.addr||'')}</Name><Longitude>${(S.b.lon??19.083333).toFixed(6)}</Longitude><Latitude>${(S.b.lat??47.5).toFixed(6)}</Latitude></Location>
-${(()=>{const by=new Map(surfaces.map(x=>[x.sId,x.xml])),done=new Set(),out=[];rOrd.forEach(r=>bnd.get(r.id).forEach(b=>{if(!done.has(b.sId)){done.add(b.sId);out.push(by.get(b.sId));}}));surfaces.forEach(x=>{if(!done.has(x.sId))out.push(x.xml);});return out.join('\n');})()}
+${(()=>{ /* sorrend: előbb minden helyiség falai és nyílászárói, utána a padlók, végül a födémek/tetők – így a WinWatt-ban helyiségenként is a falak jönnek elöl */
+  const by=new Map(surfaces.map(x=>[x.sId,x.xml])),best=new Map();rOrd.forEach((r,si)=>bnd.get(r.id).forEach((b,k)=>{const g=b.rk>=3?2:b.rk===2?1:0,key=[g,si,k],o=best.get(b.sId);if(!o||key[0]<o[0]||(key[0]===o[0]&&(key[1]<o[1]||(key[1]===o[1]&&key[2]<o[2]))))best.set(b.sId,key);}));
+  const ids=[...best.keys()].sort((x,y)=>{const a=best.get(x),b=best.get(y);return a[0]-b[0]||a[1]-b[1]||a[2]-b[2];});const out=ids.map(i=>by.get(i));surfaces.forEach(x=>{if(!best.has(x.sId))out.push(x.xml);});return out.join('\n');})()}
 <Building id="bd0001" buildingType="SingleFamily"><Name>${xe(S.b.addr||'Épület')}</Name><Description>${xe([S.b.cust&&'Megrendelő: '+S.b.cust,S.b.hrsz&&'HRSZ: '+S.b.hrsz,S.b.date&&'Felmérés: '+S.b.date].filter(Boolean).join(' · '))}</Description><Area>${totA.toFixed(2)}</Area>
 ${storeys}
 ${spaces.join('\n')}
