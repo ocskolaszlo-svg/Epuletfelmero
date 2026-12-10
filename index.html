@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v67</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v68</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -1855,8 +1855,13 @@ function copyRooms(){
   const ids=new Set(rs.map(r=>r.id)),ws=S.walls.filter(w=>ids.has(w.roomId)),wid=new Set(ws.map(w=>w.id)),l=S.levels.find(x=>x.id===lvlOf(rs[0]))||curLvl();
   clip=JSON.parse(JSON.stringify({pid:curPid,lvId:l.id,bx:l.bx,by:l.by,rooms:rs,walls:ws,openings:S.openings.filter(o=>wid.has(o.wallId)),chims:(S.chims||[]).filter(c=>{const cr=chimRoom(c);return cr&&ids.has(cr.id);})}));
   try{localStorage.setItem('ef_clip',JSON.stringify(clip));}catch(e){}
-  showHint(`${rs.length} helyiség a vágólapon – „Beillesztés” (Ctrl+V) ugyanide, másik szintre vagy másik felmérésbe.`);
+  showHint(`${rs.length} helyiség a vágólapon – válts a kívánt szintre, és koppints a lenti „Beillesztés” gombra.`);pasteBtn(rs.length);
 }
+// tábla: lebegő beillesztés gomb (nincs Ctrl+V) – szintváltás után is megmarad, amíg be nem illeszted vagy be nem zárod
+function pasteBtn(n){let el=document.getElementById('pasteFab');if(!n){if(el)el.remove();return;}
+  if(!el){el=document.createElement('div');el.id='pasteFab';el.style.cssText='position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:60;display:flex;gap:6px;background:#1e293b;border:1px solid #3b82f6;border-radius:10px;padding:6px;box-shadow:0 4px 16px #0008';document.body.appendChild(el);}
+  el.innerHTML=`<button class="btn pri" id="pfGo" style="font-size:15px;padding:8px 14px">📋 Beillesztés (${n} helyiség)</button><button class="btn" id="pfX" title="bezár">✕</button>`;
+  el.querySelector('#pfGo').onclick=()=>{pasteRooms();};el.querySelector('#pfX').onclick=()=>pasteBtn(0);}
 function pasteRooms(){
   if(!clip){try{clip=JSON.parse(localStorage.getItem('ef_clip')||'null');}catch(e){}}
   if(!clip||!clip.rooms||!clip.rooms.length){alert('A vágólap üres – előbb jelölj ki helyiségeket és nyomd meg a „Másolás” gombot.');return;}
@@ -1872,7 +1877,7 @@ function pasteRooms(){
   const busy=(ddx,ddy)=>S.walls.some(w=>{const r=S.rooms.find(x=>x.id===w.roomId);if(!r||lvlOf(r)!==L.id)return false;const mx=(w.x1+w.x2)/2-ddx,my=(w.y1+w.y2)/2-ddy;return mx>Math.min(...xs)-0.05&&mx<Math.max(...xs)+0.05&&my>Math.min(...ys)-0.05&&my<Math.max(...ys)+0.05;});
   if(same||busy(dx,dy))dx+=bw+1;
   walls.forEach(w=>{w.x1=r3(w.x1+dx);w.x2=r3(w.x2+dx);w.y1=r3(w.y1+dy);w.y2=r3(w.y2+dy);});chs.forEach(c=>{c.x=r3(c.x+dx);c.y=r3(c.y+dy);});
-  S.rooms.push(...rooms);S.walls.push(...walls);S.openings.push(...ops);(S.chims=S.chims||[]).push(...chs);
+  S.rooms.push(...rooms);S.walls.push(...walls);S.openings.push(...ops);(S.chims=S.chims||[]).push(...chs);pasteBtn(0);
   selRoom=null;selOp=null;selWalls=new Set(walls.map(w=>w.id));save();
   roomMoveStart(rooms[0],rooms);render();
   showHint(`${rooms.length} helyiség beillesztve${same?' a minta mellé':''} – húzd a helyére (a falsíkok tapadnak), majd „✓ Kész”.`);
