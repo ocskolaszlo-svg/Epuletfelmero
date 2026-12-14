@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v69</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v70</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -2833,9 +2833,10 @@ function render(targetSvg=svg,isPrint=false){
     const c=roomCenter(r),area=roomArea(r),sc=roomSecCalc(r);
     const fs=isPrint?0.24:Math.max(0.16,Math.min(0.28,px*13));
     const lines=[{t:`${roomNo(r)}. ${r.name}`,f:1,w:'600',c:isPrint?'#000':'#e2e8f0'},{t:sc?`${hu(sc.area19,2,true)} m² (${hu(area,2,true)} m²)`:`${hu(area,2,true)} m²`,f:0.88,c:isPrint?'#333':'#93c5fd'}];
-    // padló mindig; födém csak ha nem mindenhol azonos
-    const meta=[r.floor,slabsDiffer?r.slab:''].filter(Boolean).join(' · ');
-    if(meta)lines.push({t:meta,f:0.75,c:isPrint?'#444':'#cbd5e1'});
+    // a közbenső födém nem kerül a bélyegre (a szintekből adódik); a mennyezet a név fölé, a padló a terület alá
+    const ik=v=>!v||/közbenső/i.test(v);
+    if(slabsDiffer&&!ik(r.slab)&&r.slab!==r.floor)lines.unshift({t:'↑ '+r.slab,f:0.72,c:isPrint?'#444':'#cbd5e1'});
+    if(!ik(r.floor))lines.push({t:r.floor,f:0.75,c:isPrint?'#444':'#cbd5e1'});
     if(r.under==='exposed')lines.push({t:'alatta részben: árkád (alulról szabad)',f:0.7,c:isPrint?'#444':'#fcd34d'});else if(r.under==='cellar')lines.push({t:'alatta: fűtetlen pince',f:0.7,c:isPrint?'#444':'#c4b5fd'});else if(r.under==='grade')lines.push({t:'alatta részben: talaj',f:0.7,c:isPrint?'#444':'#d6d3d1'});
     if(r.flex)lines.push({t:'(kiadódó)',f:0.7,c:isPrint?'#444':'#c4b5fd'});
     if(sc)lines.push({t:`(teljes alapterület zárójelben)`,f:0.62,c:isPrint?'#444':'#fbbf24'});
