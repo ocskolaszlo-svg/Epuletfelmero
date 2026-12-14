@@ -162,7 +162,7 @@ textarea{resize:vertical}
 #modal .sc table,#printArea .sc table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:6px}
 .sc th{text-align:left;font-weight:600;opacity:.75;border-bottom:1px solid #475569;padding:2px 4px}.sc td{border-bottom:1px solid rgba(148,163,184,.25);padding:2px 4px;vertical-align:top}
 .sc td.n{text-align:right;white-space:nowrap}.sc h4{margin:10px 0 3px}.sc tr.sc-bad td{background:rgba(251,191,36,.12)}.sc-w{color:#fbbf24;font-size:11px;white-space:nowrap}
-.p-sc{padding:8mm 9mm;font-size:8pt}#printArea .sc table{font-size:7.5pt}#printArea .sc th{border-bottom:0.3mm solid #000;opacity:1}#printArea .sc td{border-bottom:0.15mm solid #999}#printArea .sc-w{color:#b45309}#printArea .sc tr.sc-bad td{background:#fff3cd}#printArea .sc h4{margin:3mm 0 1mm}
+.p-sc{padding:8mm 9mm;font-size:8pt}#printArea .sc table{font-size:7.5pt}#printArea .sc th{border-bottom:0.3mm solid #000;opacity:1}#printArea .sc td{border-bottom:0.15mm solid #999}#printArea .sc-w{color:#b45309}#printArea .sc button{display:none}#printArea .sc tr.sc-bad td{background:#fff3cd}#printArea .sc h4{margin:3mm 0 1mm}
 body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 #rulerBar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;display:none;gap:8px;align-items:center;background:#1e293b;border:1px solid #f472b6;border-radius:10px;padding:6px 8px 6px 12px;color:#fce7f3;font-size:14px;box-shadow:0 4px 16px #0008;max-width:92vw}
 #hlBar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;display:none;gap:8px;align-items:center;background:#1e293b;border:1px solid #e879f9;border-radius:10px;padding:6px 8px 6px 12px;color:#f5d0fe;font-size:13px;box-shadow:0 4px 16px #0008;max-width:90vw}
@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v68</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v69</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -229,6 +229,8 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
         <button data-act="toggleExpInt" id="mnExpInt">Belső szerkezetek exportja: be</button>
         <button data-act="printA4">Felmérési lap nyomtatás (A4)</button>
         <button data-act="printPlan">Csak rajz nyomtatás / PDF (A4, fejléccel)</button>
+        <button data-act="printAllA4">Felmérési lap – minden szint egyben</button>
+        <button data-act="printAllPlan">Csak rajz – minden szint egyben</button>
       </span>
     </span>
     <span class="mi" data-menu>Szerkesztés
@@ -2178,6 +2180,21 @@ function secGeo(l){
   const G={P,o:secOrigin(l),ax,P2,o2:P2?secOrigin2(l,ax2):0,ax2,lid:l.id};
   G.dorms=dormersOf(l,G);return G;
 }
+  // tetőablak a ferde tetőben: alsó éle a mellvéd magasságán (de legalább a térdfal tetején), magassága a lejtő mentén mérve
+function roofWinPlan(o,w,t,r){
+  if(!r)return null;
+  const sec=secGeo(levelSec(lvlOf(r))),hAtPt=(r,G,p)=>hXY(G,p);if(!sec)return null;
+  const G=wGeo(w),p=wPtAt(w,t),inn={x:-G.n.x,y:-G.n.y},S0=d=>({x:p.x+inn.x*d,y:p.y+inn.y*d}),h=d=>hAtPt(r,sec,S0(d));
+  // csak eresz felőli falon (a fal mentén nem változik a magasság)
+  const hw=o.ow/2;if(Math.abs(hAtPt(r,sec,{x:p.x+G.u.x*hw,y:p.y+G.u.y*hw})-hAtPt(r,sec,{x:p.x-G.u.x*hw,y:p.y-G.u.y*hw}))>0.05)return null;
+  const zb=Math.max(+o.pm||0,h(0.02)),st=0.01;let d=0.02,g=0;
+  while(h(d)<zb-1e-4&&d<15){if(h(d+st)<=h(d)-1e-6&&++g>3)return null;d+=st;}
+  if(d>=15)return null;
+  const d0=d;let len=0;
+  while(len<o.oh&&d<15){const dh=h(d+st)-h(d);if(dh<=1e-6)return null;len+=Math.hypot(st,dh);d+=st;}
+  const d1=d,a=S0(d0),b=S0(d1),U=G.u;
+  return [{x:a.x-U.x*hw,y:a.y-U.y*hw},{x:a.x+U.x*hw,y:a.y+U.y*hw},{x:b.x+U.x*hw,y:b.y+U.y*hw},{x:b.x-U.x*hw,y:b.y-U.y*hw}];
+}
 /* ===== Tetőfelépítmény (kutyaól): az ablakhoz kötve, a térdfal síkjában; befelé addig tart, amíg a fő tetősíkot eléri ===== */
 function hXYbase(G,p){const a=hAt(G.P,crd(p,G.ax)-G.o);if(!G.P2)return a;return Math.min(a,hAt(G.P2,crd(p,G.ax2)-G.o2));}
 function dormersOf(l,G){
@@ -2874,7 +2891,16 @@ function render(targetSvg=svg,isPrint=false){
     const th=opDepth(w,rel);
     const sel=(o.id===selOp)&&!isPrint;
     const fs=isPrint?0.17:Math.max(0.13,px*10);
+    const rwR=o.type==='Ablak'&&/tetőablak/i.test(o.alt||'')?S.rooms.find(x=>x.id===w.roomId):null;
     opTs(o,w).forEach(t=>{
+      // tetőablak: a tető síkjában, a helyiségben szaggatott kontúrral (a fal nincs megszakítva)
+      const rq=rwR?roofWinPlan(o,w,t,rwR):null;
+      if(rq){const c=sel?'#f59e0b':(isPrint?'#000':'#38bdf8'),lw=isPrint?0.012:px*1.5,da=isPrint?'0.08 0.05':`${px*6} ${px*4}`;
+        el('polygon',{points:rq.map(q=>q.x+','+q.y).join(' '),fill:isPrint?'none':'rgba(56,189,248,0.10)',stroke:c,'stroke-width':lw,'stroke-dasharray':da},gO);
+        el('line',{x1:rq[0].x,y1:rq[0].y,x2:rq[2].x,y2:rq[2].y,stroke:c,'stroke-width':lw*0.6},gO);el('line',{x1:rq[1].x,y1:rq[1].y,x2:rq[3].x,y2:rq[3].y,stroke:c,'stroke-width':lw*0.6},gO);
+        const wp=wPtAt(w,t),m0={x:(rq[0].x+rq[1].x)/2,y:(rq[0].y+rq[1].y)/2};el('line',{x1:wp.x,y1:wp.y,x2:m0.x,y2:m0.y,stroke:c,'stroke-width':lw*0.6,'stroke-dasharray':da},gO);
+        const cx=rq.reduce((a,q)=>a+q.x,0)/4,cy=rq.reduce((a,q)=>a+q.y,0)/4,tl=el('text',{x:cx,y:cy,'text-anchor':'middle','dominant-baseline':'central',fill:isPrint?'#000':'#bae6fd','font-size':fs,stroke:isPrint?'#fff':'#0f172a','stroke-width':fs*0.25,'paint-order':'stroke'},gO);
+        tl.textContent=`${hu(o.ow)}/${hu(o.oh)}`;return;}
       const P=opPlace(o,w,t,rel),ang=Math.atan2(P.T.ty,P.T.tx)*180/Math.PI;
       const grp=el('g',{transform:`translate(${P.x},${P.y}) rotate(${ang})`},gO);
       const hw=o.ow/2,ext=isPrint?0.025:px*1.6;
@@ -3239,8 +3265,8 @@ svg.addEventListener('pointerdown',e=>{
   for(const o of S.openings){
     const w=S.walls.find(x=>x.id===o.wallId);if(!w)continue;
     for(const t of opTs(o,w)){
-      const pt=opPlace(o,w,t);
-      if(Math.hypot(raw.x-pt.x,raw.y-pt.y)<Math.max(tol,o.ow*0.55)){
+      const pt=opPlace(o,w,t),rq=o.type==='Ablak'&&/tetőablak/i.test(o.alt||'')?roofWinPlan(o,w,t,S.rooms.find(x=>x.id===w.roomId)):null;
+      if(Math.hypot(raw.x-pt.x,raw.y-pt.y)<Math.max(tol,o.ow*0.55)||(rq&&ptInPoly(rq,raw.x,raw.y))){
         selOp=o.id;selRoom=w.roomId;selWalls.clear();
         drag={kind:'op',o,w,sx:e.clientX,sy:e.clientY,moved:false};
         render();panel();return;
@@ -3679,7 +3705,7 @@ function panel(){
       <div class="row"><label class="chk" style="width:auto;flex:1"><input id="bGbSz" type="checkbox" ${b.gbSizing?'checked':''}> gbXML: méretezési hőmérsékletek (fürdő 24 °C, kamra 16 °C) – kikapcsolva egységesen 20 °C (tanúsítvány)</label></div>
       <div class="row"><label class="chk" style="width:auto;flex:1"><input id="bGbOp" type="checkbox" ${b.gbOpDetail?'checked':''}> gbXML: nyílászárók méret- és helyadatai külön is (parapet, távolság a fal sarkától)</label></div>
       <div class="row"><label class="chk" style="width:auto;flex:1"><input id="bPrJ" type="checkbox" ${b.printJoined!==false?'checked':''}> Nyomtatási lap: a jobb oldali adatok egy keretben, vonallal elválasztva (kikapcsolva külön dobozok)</label></div>
-      <div class="row"><button class="btn pri" id="pXls">Excel WinWatt-hoz (.xlsx)</button><button class="btn" id="pGbx">gbXML (próba)</button><button class="btn" id="pPrn">A4 Nyomtatás</button><button class="btn" id="pPlan">Csak rajz</button></div></div>`;
+      <div class="row"><button class="btn pri" id="pXls">Excel WinWatt-hoz (.xlsx)</button><button class="btn" id="pGbx">gbXML (próba)</button><button class="btn" id="pPrn">A4 Nyomtatás</button><button class="btn" id="pPlan">Csak rajz</button></div>${S.levels.filter(l=>S.rooms.some(r=>lvlOf(r)===l.id)).length>1?`<div class="row"><button class="btn" id="pAllA4">A4 – minden szint</button><button class="btn" id="pAllPl">Csak rajz – minden szint</button></div>`:''}</div>`;
     const bind=(id,k,num)=>{$(id).onchange=e=>{b[k]=num?pf(e.target.value)||0:e.target.value;save();updateTopInfo();};};
     p.querySelectorAll('[data-bf]').forEach(x=>x.onclick=()=>{b.bfunc=b.bfunc===x.dataset.bf?'':x.dataset.bf;save();updResid();panel();});
     bind('#bCust','cust');bind('#bAddr','addr');bind('#bHrsz','hrsz');bind('#bDate','date');
@@ -3693,7 +3719,7 @@ function panel(){
       b.bm=nv;save();render();
     };
     p.querySelectorAll('[data-note]').forEach(t=>t.onchange=()=>{b[t.dataset.note]=t.value;save();});
-    $('#pXls').onclick=exportXls;if($('#bPrJ'))$('#bPrJ').onchange=e=>{S.b.printJoined=e.target.checked;save();};$('#pGbx').onclick=exportGbxml;$('#pPrn').onclick=printA4;if($('#bExpSlab'))$('#bExpSlab').onchange=e=>{S.b.expSlab=e.target.checked;save();};if($('#bUnhOut'))$('#bUnhOut').onchange=e=>{S.b.gbUnhOuter=e.target.checked;save();};if($('#bLvTol'))$('#bLvTol').onchange=e=>{const v=pf(e.target.value);S.b.lvTol=isFinite(v)?Math.max(0,Math.min(0.4,v)):0.15;save();};if($('#bExpInt'))$('#bExpInt').onchange=e=>{S.b.expInt=e.target.checked;save();updExpIntLbl();};if($('#bGbOp'))$('#bGbOp').onchange=e=>{S.b.gbOpDetail=e.target.checked;save();};if($('#bGbSz'))$('#bGbSz').onchange=e=>{S.b.gbSizing=e.target.checked;save();};$('#pPlan').onclick=printPlan;
+    $('#pXls').onclick=exportXls;if($('#bPrJ'))$('#bPrJ').onchange=e=>{S.b.printJoined=e.target.checked;save();};$('#pGbx').onclick=exportGbxml;$('#pPrn').onclick=printA4;if($('#pAllA4'))$('#pAllA4').onclick=()=>printAll('a4');if($('#pAllPl'))$('#pAllPl').onclick=()=>printAll('plan');if($('#bExpSlab'))$('#bExpSlab').onchange=e=>{S.b.expSlab=e.target.checked;save();};if($('#bUnhOut'))$('#bUnhOut').onchange=e=>{S.b.gbUnhOuter=e.target.checked;save();};if($('#bLvTol'))$('#bLvTol').onchange=e=>{const v=pf(e.target.value);S.b.lvTol=isFinite(v)?Math.max(0,Math.min(0.4,v)):0.15;save();};if($('#bExpInt'))$('#bExpInt').onchange=e=>{S.b.expInt=e.target.checked;save();updExpIntLbl();};if($('#bGbOp'))$('#bGbOp').onchange=e=>{S.b.gbOpDetail=e.target.checked;save();};if($('#bGbSz'))$('#bGbSz').onchange=e=>{S.b.gbSizing=e.target.checked;save();};$('#pPlan').onclick=printPlan;
     return;
   }
   // Props tab
@@ -4036,20 +4062,7 @@ function exportGbxml(opts){
   // padlásmetszet: magasság a metszet tengelye mentén
   const secOf=r=>secGeo(levelSec(lvlOf(r)));
   const hAtPt=(r,sec,p)=>sec?hXY(sec,p):rH(r);
-  // tetőablak a ferde tetőben: alsó éle a mellvéd magasságán (de legalább a térdfal tetején), magassága a lejtő mentén mérve
-  function roofWinPoly(o,w,t,r){
-    const sec=secOf(r);if(!sec)return null;
-    const G=wGeo(w),p=wPtAt(w,t),inn={x:-G.n.x,y:-G.n.y},S0=d=>({x:p.x+inn.x*d,y:p.y+inn.y*d}),h=d=>hAtPt(r,sec,S0(d));
-    // csak eresz felőli falon (a fal mentén nem változik a magasság)
-    const hw=o.ow/2;if(Math.abs(hAtPt(r,sec,{x:p.x+G.u.x*hw,y:p.y+G.u.y*hw})-hAtPt(r,sec,{x:p.x-G.u.x*hw,y:p.y-G.u.y*hw}))>0.05)return null;
-    const zb=Math.max(+o.pm||0,h(0.02)),st=0.01;let d=0.02,g=0;
-    while(h(d)<zb-1e-4&&d<15){if(h(d+st)<=h(d)-1e-6&&++g>3)return null;d+=st;}
-    if(d>=15)return null;
-    const d0=d;let len=0;
-    while(len<o.oh&&d<15){const dh=h(d+st)-h(d);if(dh<=1e-6)return null;len+=Math.hypot(st,dh);d+=st;}
-    const d1=d,a=S0(d0),b=S0(d1),U=G.u;
-    return [{x:a.x-U.x*hw,y:a.y-U.y*hw},{x:a.x+U.x*hw,y:a.y+U.y*hw},{x:b.x+U.x*hw,y:b.y+U.y*hw},{x:b.x-U.x*hw,y:b.y-U.y*hw}];
-  }
+  const roofWinPoly=roofWinPlan;
   // ---- falak
   const segs=[];
   S.walls.forEach(w=>{const r=S.rooms.find(x=>x.id===w.roomId);if(!r)return;wallSegments(w,rel).forEach(sg=>segs.push({...sg,r}));});
@@ -4397,6 +4410,27 @@ function exportXls(){
   deliver(blob,`${fileBase()}_${stamp()}.xlsx`);
 }
 /* ===== Összesítő lista (önellenőrzés): miből áll össze az épület ===== */
+// részben belső (szomszéd helyiség), részben külső fal: hol kellene kettévágni
+function wallRuns(w,rel){
+  if(w.sag)return null;const L=wLen(w);
+  const sg=wallSegments(w,rel).map(x=>({a:x.t0*L,b:x.t1*L,in:!!x.r2,v:x.v||null,r2:x.r2||null})).sort((p,q)=>p.a-q.a);
+  const join=a=>{const o=[];a.forEach(x=>{const l=o[o.length-1];if(l&&l.in===x.in){l.b=x.b;if(!l.v)l.v=x.v;if(!l.r2)l.r2=x.r2;}else o.push({...x});});return o;};
+  let runs=join(sg).filter(x=>x.b-x.a>=0.25);runs=join(runs);
+  if(runs.length<2)return null;
+  const cuts=[];for(let i=1;i<runs.length;i++)cuts.push((runs[i-1].b+runs[i].a)/2);
+  if(cuts.some(c=>c<0.2||c>L-0.2))return null;
+  return {runs,cuts,L};
+}
+function partialWalls(){const rel=detectRel(),out=[];S.walls.forEach(w=>{const r=wallRuns(w,rel);if(r)out.push({w,...r});});return out;}
+function cutWallAuto(w){
+  const rel=detectRel(),R0=wallRuns(w,rel);if(!R0)return 0;
+  const pieces=[];[...R0.cuts].sort((a,b)=>b-a).forEach(a=>{splitWall(w,a);pieces.unshift(S.walls[S.walls.indexOf(w)+1]);});
+  pieces.unshift(w);
+  // a belső szakasz a szomszéd falának szerkezetét kapja (a közös fal két oldala azonos)
+  pieces.forEach((p,i)=>{const run=R0.runs[i];if(run&&run.in&&run.v){p.mat=run.v.mat;p.eps=run.v.eps||0;p.th=run.v.th;}});
+  selWalls.clear();pieces.forEach(p=>selWalls.add(p.id));
+  return pieces.length;
+}
 function selfCheckHtml(){
   scHL=[];const H=(o,label)=>{scHL.push({rooms:new Set(o.rooms||[]),walls:new Set(o.walls||[]),ops:new Set(o.ops||[]),label,kind:o.kind,key:o.key,val:o.val});return ` data-hl="${scHL.length-1}"`;};
   const D=xlsData(true),byNo=new Map(S.rooms.map(r=>[roomCode(r),r])),f2=x=>hu(x,2),N=rs=>[...new Set(rs)].sort((a,b)=>a-b).join(', ');
@@ -4459,6 +4493,9 @@ function selfCheckHtml(){
    <p><b>${esc(S.b.cust||'')}</b> · ${esc(S.b.addr||'')} · ${esc(S.b.bfunc||'rendeltetés nincs megadva')} · fűtött alapterület <b>${f2(T.h)} m²</b>, fűtött térfogat <b>${f2(T.v)} m³</b>${T.u?` · fűtetlen ${f2(T.u)} m²`:''}</p>
    <h4>Helyiségek</h4><table><tr><th>#</th><th>Név</th><th>Szint</th><th>Típus</th><th>m²</th><th>bm</th><th>Padló</th><th>Födém</th><th>Fűtés</th><th></th></tr>${rRows}</table>
    <h4>Falak (falszerkezetenként)</h4><table><tr><th>Kategória</th><th>Szerkezet</th><th>Hossz m</th><th>Nettó m²</th><th>Bruttó m²</th><th>Helyiségek</th><th></th></tr>${wRows}</table>
+   ${(()=>{const pw=partialWalls();if(!pw.length)return '';const rows=pw.map(x=>{const r=S.rooms.find(q=>q.id===x.w.roomId),parts=x.runs.map(u=>{const nb=u.r2&&S.rooms.find(q=>q.id===u.r2);return `${u.in?'belső'+(nb?' ('+roomNo(nb)+'. '+esc(nb.name||'')+' felé)':''):'külső'} ${hu(u.b-u.a,2)} m`;}).join(' · ');
+       return `<tr class="sc-bad"${H({walls:[x.w.id],kind:'walls'},(r?roomNo(r)+'. '+(r.name||''):'')+' – fal '+hu(x.L,2)+' m')}><td>${r?roomNo(r)+'. '+esc(r.name||''):''}</td><td>${esc(x.w.mat||'')}</td><td class="n">${hu(x.L,2)}</td><td>${parts}</td><td><button class="btn" data-cut="${x.w.id}">✂ Kettévágás</button></td></tr>`;}).join('');
+     return `<h4>Részben belső, részben külső falak – javasolt kettévágás (${pw.length} db) <button class="btn" data-cut="*" style="margin-left:6px">✂ Mindet</button></h4><table><tr><th>Helyiség</th><th>Szerkezet</th><th>Hossz m</th><th>Szakaszok</th><th></th></tr>${rows}</table><p class="muted" style="margin-top:-2px">A gbXML-ben ezek most is jól, két felületként mennek ki, de a fal szerkezete (falazat, vastagság) egy. Kettévágáskor a belső szakasz a szomszéd falának szerkezetét kapja; a Vissza gombbal visszacsinálható.</p>`;})()}
    <h4>Padló és födém (fűtött helyiségek)</h4><table><tr><th></th><th>Szerkezet</th><th>m²</th><th>Helyiségek</th></tr>${hr(fg,'Padló')}${hr(sg,'Födém')}</table>
    ${hzRows?`<h4>Padlók, födémek, tető – ahogy a gbXML-be kerülnek</h4><table><tr><th>Határoló</th><th>Szerkezet</th><th>m²</th><th>db</th><th>Helyiségek</th><th></th></tr>${hzRows}</table><p class="muted" style="margin-top:-2px">A két szint közötti födém egyetlen felület: a felső helyiségnek padló, az alsónak mennyezet – nem számolódik kétszer.</p>`:''}
    <h4>Nyílászárók</h4><table><tr><th>Hely</th><th>Típus</th><th>Méret m</th><th>db</th><th>m²</th><th>Helyiségek</th><th></th></tr>${oRows}</table>
@@ -4539,6 +4576,7 @@ function openSelfCheck(){
   $('#modalWrap').classList.add('open');
   $('#mClose').onclick=$('#mOk').onclick=()=>closeModal();
   m.querySelectorAll('[data-hl]').forEach(tr=>tr.onclick=()=>hlGo(scHL[+tr.dataset.hl]));
+  m.querySelectorAll('[data-cut]').forEach(bt=>bt.onclick=e=>{e.stopPropagation();snapshot();const id=bt.dataset.cut,ws=id==='*'?partialWalls().map(x=>x.w):[S.walls.find(w=>w.id===id)].filter(Boolean);let n=0;ws.forEach(w=>{if(cutWallAuto(w))n++;});save();render();panel();openSelfCheck();showHint(`${n} fal kettévágva – a belső szakaszok a szomszéd fal szerkezetét kapták.`);});
   $('#scPrn').onclick=()=>{setPage(false);const pa=$('#printArea');pa.style.height='auto';pa.innerHTML=`<div class="p-sc"><h2 style="margin:0 0 2mm">Összesítő lista</h2>${selfCheckHtml()}</div>`;closeModal();setTimeout(()=>{window.print();setTimeout(()=>{pa.style.height='';},500);},120);};
 }
 
@@ -4679,7 +4717,7 @@ function buildPlanPrint(){withLevel(S.curLevel,_buildPlanPrint);}
 function _buildPlanPrint(){
   const B=bounds()||{minX:0,maxX:10,minY:0,maxY:10};
   const pad=showOverall?2.9:2.0,bw=(B.maxX-B.minX)+pad*2,bh=(B.maxY-B.minY)+pad*2;
-  const land=bw>bh*1.08;
+  const land=forceLand!=null?forceLand:bw>bh*1.08;
   printWide=true;setPage(land);
   const vb=`${B.minX-pad} ${B.minY-pad} ${bw} ${bh}`,b=S.b;
   $('#printArea').innerHTML=`
@@ -4701,6 +4739,21 @@ function _buildPlanPrint(){
 function printPlan(){
   buildPlanPrint();
   setTimeout(()=>window.print(),120);
+}
+// több szint egy nyomtatásban (egy PDF): szintenként egy lap, alulról felfelé
+let forceLand=null;
+function withLvl(lid,fn){S_FULL=S;S={...levelState(lid),curLevel:lid};try{return fn();}finally{S=S_FULL;S_FULL=null;}}
+function printAll(kind){
+  const ls=S.levels.filter(l=>S.rooms.some(r=>lvlOf(r)===l.id));
+  if(ls.length<2){kind==='plan'?printPlan():printA4();return;}
+  const build=kind==='plan'?_buildPlanPrint:_buildPrint,pa=$('#printArea');
+  if(kind==='plan'){let nl=0;ls.forEach(l=>withLvl(l.id,()=>{const B=bounds();if(B&&(B.maxX-B.minX)>(B.maxY-B.minY)*1.08)nl++;}));forceLand=nl*2>=ls.length;} // egy PDF-ben egyféle lapállás
+  const parts=[];
+  try{ls.forEach((l,i)=>{withLvl(l.id,build);parts.push(`<div style="position:relative;width:${pa.style.width};height:${pa.style.height};overflow:hidden;${i<ls.length-1?'break-after:page;page-break-after:always':''}">${pa.innerHTML}</div>`);});}
+  finally{forceLand=null;}
+  pa.innerHTML=parts.join('');pa.style.height='auto';
+  showHint(`${ls.length} szint egy nyomtatásban (${ls.map(l=>l.name).join(', ')}).`);
+  setTimeout(()=>{window.print();setTimeout(()=>{pa.style.height='';},500);},120);
 }
 /* Actions, Menus, Bluetooth DISTO */
 function updateTopInfo(){$('#topInfo').textContent=`Rajzolási fal: ${Math.round((S.b.defTh||0.12)*100)} cm · Lépték 1:${S.b.scale}`;}
@@ -4724,7 +4777,7 @@ const acts={
   projects(){openProjModal();},
   saveJson(){deliver(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}),`${fileBase()}_${stamp()}.json`);},
   loadJson(){$('#fileIn').click();},
-  exportXls,exportGbxml,printA4,printPlan,undo,redo,
+  exportXls,exportGbxml,printA4,printPlan,printAllA4(){printAll('a4');},printAllPlan(){printAll('plan');},undo,redo,
   delSel(){
     if(selChim){snapshot();S.chims=S.chims.filter(x=>x.id!==selChim);selChim=null;}
     else if(selOp){snapshot();S.openings=S.openings.filter(x=>x.id!==selOp);selOp=null;}
