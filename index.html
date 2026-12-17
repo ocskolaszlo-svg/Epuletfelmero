@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v72</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v74</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -247,6 +247,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
         <hr>
         <button data-act="selExt">Összes külső fal kijelölése (fűtött helyiségek)</button>
         <button data-act="selInt">Összes belső (közös) fal kijelölése</button>
+        <button data-act="selRoomsLv">Összes helyiség kijelölése (aktuális szint)</button>
         <button data-act="selAll">Összes fal kijelölése</button>
         <hr>
         <button data-act="clearPins">Homlokzat-igazítások törlése</button>
@@ -3292,9 +3293,9 @@ svg.addEventListener('pointerdown',e=>{
     }
   }
   if(cand.length){ // egymás fölötti nyílászárók (pl. ajtó + felülvilágító): ismételt koppintás a következőt jelöli ki
-    const k=cand.findIndex(c=>c.o.id===selOp),c=cand[(k+1)%cand.length];
+    const k=cand.findIndex(c=>c.o.id===selOp),c=cand[(k+1)%cand.length],was=selOp===c.o.id;
     selOp=c.o.id;selRoom=c.w.roomId;selWalls.clear();
-    drag={kind:'op',o:c.o,w:c.w,sx:e.clientX,sy:e.clientY,moved:false};
+    drag={kind:'op',o:c.o,w:c.w,sx:e.clientX,sy:e.clientY,moved:false,was};
     if(cand.length>1)showHint(`${cand.length} nyílászáró van itt egymás fölött – koppints újra a következőhöz.`);
     render();panel();return;
   }}
@@ -3467,8 +3468,8 @@ window.addEventListener('pointerup',e=>{
   }else if(drag.kind==='chim'){
     if(drag.moved)save();
   }else if(drag.kind==='op'&&!drag.moved){
-    // Tap on door -> rotate 90 deg clockwise!
-    if(drag.o.type!=='Ablak'){
+    // már kijelölt ajtóra koppintva forgat 90°-ot (az első koppintás csak kijelöl)
+    if(drag.o.type!=='Ablak'&&drag.was){
       snapshot();
       drag.o.dir=((drag.o.dir||0)+1)%4;
       save();render();panel();
@@ -4875,6 +4876,7 @@ const acts={
   selExt(){const ht=new Set(S.rooms.filter(r=>r.type==='Fűtött').map(r=>r.id));selWalls=new Set(exteriorWalls().filter(w=>ht.has(w.roomId)).map(w=>w.id));selRoom=null;selOp=null;tab='props';syncTabs();render();panel();},
   selInt(){const ext=new Set(exteriorWalls());selWalls=new Set(S.walls.filter(w=>!ext.has(w)).map(w=>w.id));selRoom=null;selOp=null;tab='props';syncTabs();render();panel();},
   clearPins(){if(!(S.pins||[]).length){alert('Nincs kézi homlokzat-igazítás.');return;}if(confirm(`${S.pins.length} homlokzat-igazítás törlése?`)){snapshot();S.pins=[];save();render();}},
+  selRoomsLv(){const ids=new Set(S.rooms.filter(r=>lvlOf(r)===S.curLevel).map(r=>r.id));selWalls=new Set(S.walls.filter(w=>ids.has(w.roomId)).map(w=>w.id));selRoom=null;selOp=null;tab='props';syncTabs();render();panel();showHint(`${ids.size} helyiség kijelölve – a jobb panelen „Kijelölt helyiségek”: Alatta / Felette.`);},
   selAll(){selWalls=new Set(S.walls.map(w=>w.id));selRoom=null;selOp=null;tab='props';syncTabs();render();panel();},
   scale50(){S.b.scale=50;save();updateTopInfo();},
   scale100(){S.b.scale=100;save();updateTopInfo();},
