@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v71</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v72</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -444,7 +444,12 @@ const SYS_KEYS=['heat','dhw','cool','vent','light','ren'];
 const FUNCS=['lakószoba','nappali','hálószoba','konyha','étkező','kamra','fürdőszoba','WC','fürdő+WC','előszoba','közlekedő','gardrób','tároló','kazánház','mosókonyha','garázs','pince','padlás'];
 CATS.func={label:'Helyiség',opts:FUNCS};
 function getV(r,k){if(k==='func')return r.func||'';return k==='floor'?(r.floor||''):k==='slab'?(r.slab||''):((r.sys||{})[k]||'');}
-function setV(r,k,v){if(k==='func'){r.func=v;if(v)r.name=v.charAt(0).toUpperCase()+v.slice(1);return;}if(k==='floor')r.floor=v;else if(k==='slab')r.slab=v;else{r.sys=r.sys||{};r.sys[k]=v;}}
+function setV(r,k,v){if(k==='func'){r.func=v;if(v)r.name=v.charAt(0).toUpperCase()+v.slice(1);return;}if(k==='floor'){r.floor=v;floorKind(r,v);}else if(k==='slab'){r.slab=v;slabKind(r,v);}else{r.sys=r.sys||{};r.sys[k]=v;}}
+// a padló/födém neve beállítja, mi van alatta/felette ott, ahol nincs felrajzolt helyiség (a „Alatta”/„Felette” mezőben felülírható)
+function floorKind(r,v){const t=(v||'').toLowerCase();if(!t)return;
+  if(/árkád|kocsibeálló|alulról szabad/.test(t))r.under='exposed';else if(/pince|f[űü]tetlen/.test(t))r.under='cellar';else if(/közbenső|f[űü]tött tér/.test(t))r.under='heated';else if(/talaj/.test(t))delete r.under;}
+function slabKind(r,v){const t=(v||'').toLowerCase();if(!t)return;
+  if(/közbenső/.test(t))r.over=/f[űü]tetlen/.test(t)?'unheated':'heated';else if(/padlás|tető/.test(t))delete r.over;}
 function catOpts(k){
   const base=CATS[k].opts.slice();
   S.rooms.forEach(r=>{const v=getV(r,k);if(v&&!base.includes(v))base.push(v);});
@@ -3559,7 +3564,8 @@ function openOpModal(o,isNew){
   const ra=recentAlts(o.type),all=altOpts(o.type).filter(a=>!ra.includes(a));
   if(o.alt&&!ra.includes(o.alt)&&!all.includes(o.alt))all.push(o.alt);
   m.innerHTML=`<h3><span>${esc(o.type)} méretezése</span><button class="btn" id="mClose">✕</button></h3>
-    <div class="row"><label>Típus</label><select id="mType" style="flex:1">${['Ablak','Ajtó','Erkélyajtó','Átjáró'].map(x=>`<option ${x===o.type?'selected':''}>${x}</option>`).join('')}</select></div>
+    <div class="row"><label>Típus</label><select id="mType" style="flex:1">${(()=>{const cur=o.type==='Ablak'&&o.dormer&&o.dormer.on?'Ablak|kutya':o.type==='Ablak'&&/tetőablak/i.test(o.alt||'')?'Ablak|tető':o.type;
+      return [['Ablak','Ablak'],['Ablak|tető','Tetőablak (a tető síkjában)'],['Ablak|kutya','Tetőtéri ablak (kutyaól)'],['Ajtó','Ajtó'],['Erkélyajtó','Erkélyajtó'],['Átjáró','Átjáró']].map(([v,t])=>`<option value="${v}" ${v===cur?'selected':''}>${t}</option>`).join('');})()}</select></div>
     <div class="row"><label>Méret (sz×m)</label><span style="display:flex;gap:4px;flex-wrap:wrap;flex:1">${top.map((f,i)=>`<button class="btn sztile" data-ti="${i}">${shortNum(f.ow)}x${shortNum(f.oh)}${f.sh?'<small>+r</small>':''}</button>`).join('')}${rest.length?`<select id="mFreq" style="width:auto"><option value="">…</option>${rest.map((f,i)=>`<option value="${i+6}">${shortNum(f.ow)}x${shortNum(f.oh)}</option>`).join('')}</select>`:''}</span></div>
     ${pass?'':`<div class="row"><label></label><label class="chk" style="width:auto;flex:1" title="Az ezután lerakott ${esc(o.type)} ugyanezt az altípust kapja, és rögtön a szélesség mezőbe mérhetsz"><input id="mLock" type="checkbox" ${lockOn?'checked':''}> a következő ${esc(o.type.toLowerCase())}ok is ilyen altípusúak (rögtön méretmegadás)</label></div>`}
     ${pass?'':`<div class="row"><label>Altípus</label><select id="mAltSel" style="flex:1"><option value="">—</option>${ra.length?`<optgroup label="Legutóbbi">${ra.map(a=>`<option ${a===o.alt?'selected':''}>${esc(a)}</option>`).join('')}</optgroup><optgroup label="Mind">`:''}${all.map(a=>`<option ${a===o.alt?'selected':''}>${esc(a)}</option>`).join('')}${ra.length?'</optgroup>':''}<option value="__x">Egyéb (beírom)…</option></select></div>`}
@@ -3584,7 +3590,11 @@ function openOpModal(o,isNew){
   if($('#mLock'))$('#mLock').onchange=e=>{const a=$('#mAltSel')?$('#mAltSel').value:o.alt;setOpLock(o.type,e.target.checked?(a&&a!=='__x'?a:(o.alt||'')):null);};
   if($('#mAltSel'))$('#mAltSel').addEventListener('change',e=>{if($('#mLock')&&$('#mLock').checked&&e.target.value!=='__x')setOpLock(o.type,e.target.value);});
   if(isNew&&lockOn){const f=$('#mW');if(f)setTimeout(()=>{f.focus();if(f.select)f.select();},60);}
-  $('#mType').onchange=e=>{snapshot();o.type=e.target.value;if(o.type==='Átjáró'){o.sh=0;o.pm=0;o.alt='';}const f=sizeTiles(o.type)[0];if(f&&!S.openings.some(x=>x!==o&&x.type===o.type)){o.ow=f.ow;o.oh=f.oh;o.pm=f.pm||0;o.sh=f.sh||0;}save();render();openOpModal(o);};
+  $('#mType').onchange=e=>{snapshot();const [tp,sub]=e.target.value.split('|');
+    if(sub==='tető'){o.type='Ablak';o.alt='Tetőablak';if(o.dormer)o.dormer.on=false;save();render();openOpModal(o);return;}
+    if(sub==='kutya'){o.type='Ablak';if(!o.alt||/tetőablak/i.test(o.alt))o.alt='Tetőtéri ablak';o.dormer={roof:'nyereg',pitch:40,off:0,...(o.dormer||{}),on:true};save();render();openOpModal(o);return;}
+    if(tp==='Ablak'){if(o.dormer)o.dormer.on=false;if(/tetőablak|tetőtéri ablak/i.test(o.alt||''))o.alt='';}
+    o.type=tp;if(o.type==='Átjáró'){o.sh=0;o.pm=0;o.alt='';}const f=sizeTiles(o.type)[0];if(f&&!S.openings.some(x=>x!==o&&x.type===o.type)){o.ow=f.ow;o.oh=f.oh;o.pm=f.pm||0;o.sh=f.sh||0;}save();render();openOpModal(o);};
   const useTile=f=>{if(!f)return;$('#mW').value=f.ow;$('#mH').value=f.oh;if(!pass){$('#mPm').value=f.pm||0;$('#mShOn').checked=f.sh>0;$('#mSh').disabled=!(f.sh>0);if(f.sh>0)$('#mSh').value=f.sh;}
     m.querySelectorAll('.sztile').forEach(b=>b.classList.toggle('active',+b.dataset.ti===tiles.indexOf(f)));};
   m.querySelectorAll('.sztile').forEach(b=>b.onclick=()=>useTile(tiles[+b.dataset.ti]));
@@ -3765,6 +3775,8 @@ function panel(){
   }
   {const grs=selRoomsSet();if(grs.length>1||(grs.length===1&&ws.length>1)){
     html+=`<div class="sec"><h4>Kijelölt helyiségek (${grs.length} db)</h4><p class="muted" style="margin-top:0">${grs.map(x=>roomNo(x)+'. '+esc(x.name)).join(', ')}</p>
+      <div class="row"><label>Alatta (ahol nincs helyiség)</label><select id="gUnder"><option value="">–</option><option value="auto">automatikus (talaj)</option><option value="heated">fűtött tér (alsó lakás)</option><option value="cellar">fűtetlen pince</option><option value="exposed">alulról szabad (árkád)</option><option value="grade">talajon fekvő</option></select></div>
+      <div class="row"><label>Felette (ahol nincs helyiség)</label><select id="gOver"><option value="">–</option><option value="auto">automatikus (padlásfödém / tető)</option><option value="heated">fűtött tér (felső lakás)</option><option value="unheated">fűtetlen tér</option></select></div>
       <div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn" id="gMove">✥ Együtt mozgatás</button><button class="btn" id="gCopy">⧉ Másolás</button><button class="btn" id="gMirX">⇋ Tükrözés</button><button class="btn" id="gMirY">⇵ Tükrözés</button></div></div>`;}}
   if(ws.length){
     const w0=ws[0];
@@ -3811,7 +3823,9 @@ function panel(){
   if(!html)html='<p class="muted">Koppints egy helyiségre, falra vagy nyílászáróra, vagy válassz fent rajzeszközt (Téglalap / Fal).</p>';
   p.innerHTML=html;
   const bind=(id,f)=>{const b=$(id);if(b)b.onclick=f;};
-  bind('#gMove',()=>{const g=selRoomsSet();roomMoveEnd();roomMoveStart(g[0],g);});bind('#gCopy',copyRooms);bind('#gMirX',()=>mirrorRooms('x'));bind('#gMirY',()=>mirrorRooms('y'));
+  bind('#gMove',()=>{const g=selRoomsSet();roomMoveEnd();roomMoveStart(g[0],g);});bind('#gCopy',copyRooms);
+  if($('#gUnder'))$('#gUnder').onchange=e=>{const v=e.target.value;if(!v)return;snapshot();selRoomsSet().forEach(x=>{if(v==='auto')delete x.under;else x.under=v;});save();render();panel();showHint('Alatta: beállítva a kijelölt helyiségeknél.');};
+  if($('#gOver'))$('#gOver').onchange=e=>{const v=e.target.value;if(!v)return;snapshot();selRoomsSet().forEach(x=>{if(v==='auto')delete x.over;else x.over=v;});save();render();panel();showHint('Felette: beállítva a kijelölt helyiségeknél.');};bind('#gMirX',()=>mirrorRooms('x'));bind('#gMirY',()=>mirrorRooms('y'));
   bind('#rCopy',copyRooms);bind('#rMirX',()=>mirrorRooms('x'));bind('#rMirY',()=>mirrorRooms('y'));
 
   if(op){
@@ -4481,6 +4495,7 @@ function selfCheckHtml(){
     if(/pince/i.test(r.floor||'')&&onGrade(r))w.push('„pince” padló, de nincs alatta felrajzolt helyiség – talajon fekvő padlóként menne a gbXML-be. Helyiség → „Alatta”: fűtetlen pince (nincs felrajzolva), vagy rajzold fel egy Pince szinten.');
     if(r.type!=='Fűtött'&&['heat','cool','vent'].some(k=>getV(r,k)))w.push('fűtetlen, mégis van fűtés');
     if(r.type==='Fűtött'&&(susp.test(r.name||'')||susp.test(r.func||'')))w.push('fűtött? – ellenőrizd a típust');
+    if(onGrade(r)&&/közbenső|pince|árkád/i.test(r.floor||''))w.push('a padló neve szerint nem talajon fekszik, mégis talajon fekvőként megy ki – „Alatta” mező, vagy válaszd újra a padlót');
     if(r.type!=='Fűtött'&&/szoba|nappali|konyha|fürdő|wc|előszoba|étkező|dolgozó|gardrób|közlekedő/i.test((r.name||'')+' '+(r.func||'')))w.push(r.type.toLowerCase()+'? – ellenőrizd a típust');
     return `<tr class="${w.length?'sc-bad':''}"${H({rooms:[r.id],kind:'room'},roomNo(r)+'. '+(r.name||''))}><td>${roomNo(r)}</td><td>${esc(r.name||'')}</td><td>${esc(lv(lvlOf(r)))}</td><td>${esc(r.type)}</td><td class="n">${f2(a)}</td><td class="n">${f2(sc?sc.hAvg:rH(r))}</td><td>${esc(r.floor||'–')}${onGrade(r)?' <span class="muted">(talajon)</span>':''}</td><td>${esc(r.slab||'–')}</td><td>${esc(getV(r,'heat')||'–')}</td><td>${w.map(warn).join(' ')}</td></tr>`;}).join('');
   // 2) falak: kategória × falszerkezet
@@ -4582,7 +4597,7 @@ function hlEdit(o){
       <div class="row"><label>Új érték</label><input id="heV" list="dl_he" value="${esc(o.val||'')}" style="flex:1"><datalist id="dl_he">${catOpts(k).map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
       <div class="row"><button class="btn pri" id="heOk">Csere mindegyiknél</button><button class="btn" id="heNo">Mégse</button></div>`;
     $('#modalWrap').classList.add('open');$('#mClose').onclick=$('#heNo').onclick=()=>closeModal();
-    $('#heOk').onclick=()=>{const v=$('#heV').value.trim();snapshot();rs.forEach(r=>{if(k==='floor'||k==='slab')r[k]=v;else setV(r,k,v);});save();hl=null;hide();render();panel();openSelfCheck();showHint(`${lab}: ${rs.length} helyiségnél „${v||'üres'}” lett.`);};
+    $('#heOk').onclick=()=>{const v=$('#heV').value.trim();snapshot();rs.forEach(r=>setV(r,k,v));save();hl=null;hide();render();panel();openSelfCheck();showHint(`${lab}: ${rs.length} helyiségnél „${v||'üres'}” lett.`);};
     return;
   }
   if(o.kind==='ops'){
