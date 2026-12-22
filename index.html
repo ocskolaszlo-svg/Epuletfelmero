@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v81</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v82</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -4220,9 +4220,9 @@ function exportGbxml(opts){
     const hMid=u=>z0+hAtPt(r,sec,P(u/L));
     pass.forEach(x=>{const top=x.o.oh;if(top>=hAtPt(r,sec,P(x.t))-0.02){pieces=pieces.flatMap(([a,b])=>{const res=[];if(x.a>a+0.02)res.push([a,Math.min(b,x.a)]);if(x.b<b-0.02)res.push([Math.max(a,x.b),b]);return x.b<=a||x.a>=b?[[a,b]]:res;});}});
     // fűtetlen / fűtött tér felé álló fal (pl. térdfal a padlás felé): a falsíkban álló kutyaól homlokfala mégis külső fal – ott kettévágjuk
-    const dI=[];if(wallNb(w)&&sec)(sec.dorms||[]).forEach(dm=>{if(dm.w!==w||dm.off>0.005)return;const Gw=wGeo(w),cu=(dm.c.x-w.x1)*Gw.u.x+(dm.c.y-w.y1)*Gw.u.y;dI.push([cu-dm.half,cu+dm.half]);});
+    const dI=[];if(wallNb(w)&&sec)(sec.dorms||[]).forEach(dm=>{if(dm.w!==w||dm.off>0.005)return;const Gw=wGeo(w),cu=(dm.c.x-w.x1)*Gw.u.x+(dm.c.y-w.y1)*Gw.u.y;dI.push([cu-dm.half,cu+dm.half,Math.max(0,(+dm.o.pm||0)-0.03)]);}); // [eleje, vége, homlokfal alja: a parapet alatt 3 cm-rel]
     dI.forEach(([p,q])=>{pieces=pieces.flatMap(([a,b])=>{const cut=[a,...[p,q].filter(u=>u>a+0.02&&u<b-0.02),b];const o=[];for(let i=0;i+1<cut.length;i++)o.push([cut[i],cut[i+1]]);return o;});});
-    const nbOf=(a,b)=>{const m=(a+b)/2;return dI.some(([p,q])=>m>p&&m<q)?'':wallNb(w);};
+    const dzOf=(a,b)=>{const m=(a+b)/2,d=dI.find(([p,q])=>m>p&&m<q);return d?d[2]:null;},nbOf=(a,b)=>dzOf(a,b)!=null?'':wallNb(w);
     pieces.forEach(([a,b])=>{
       if(b-a<0.05)return;
       // felső él: metszetnél töréspontokkal
@@ -4235,10 +4235,12 @@ function exportGbxml(opts){
           const df=u=>{const q=P(u/L);return hAt(sec.P,crd(q,sec.ax)-sec.o)-hAt(sec.P2,crd(q,sec.ax2)-sec.o2);};let pu=a,pd=df(a);for(let u=a+0.05;u<=b+1e-9;u+=0.05){const d2=df(Math.min(u,b));if((pd<0)!==(d2<0)&&Math.abs(d2-pd)>1e-9){const uc=pu+(Math.min(u,b)-pu)*pd/(pd-d2);if(uc>a+0.01&&uc<b-0.01)us.push(uc);}pu=Math.min(u,b);pd=d2;}}}
       us.sort((m,n)=>m-n);
       // alsó él: a részleges átjárók kivágásával
-      const bottom=[{u:a,z:z0}];
+      const dzz=dI.length?(dzOf(a,b)||0):0,zB=z0+dzz; // kutyaól-homlokfal: a parapet alatti rész marad térdfal (külön felület)
+      const bottom=[{u:a,z:zB}];
       pass.filter(x=>x.o.oh<hAtPt(r,sec,P(x.t))-0.02&&x.a<b&&x.b>a).sort((m,n)=>m.a-n.a).forEach(x=>{const xa=Math.max(a,x.a),xb=Math.min(b,x.b);bottom.push({u:xa,z:z0},{u:xa,z:z0+x.o.oh},{u:xb,z:z0+x.o.oh},{u:xb,z:z0});});
-      bottom.push({u:b,z:z0});
-      const pts=[...bottom.map(q=>T(l,P(q.u/L),q.z)),...us.slice().reverse().map(u=>T(l,P(u/L),hMid(u)))].filter((q,i,arr)=>i===0||Math.hypot(q.X-arr[i-1].X,q.Y-arr[i-1].Y,q.Z-arr[i-1].Z)>1e-4);
+      bottom.push({u:b,z:zB});
+      const hEnd=u=>dI.length?hMid(u===a?a+0.003:u===b?b-0.003:u):hMid(u); // a kutyaól szélénél a szomszéd darab magasságát ne vegye át
+      const pts=[...bottom.map(q=>T(l,P(q.u/L),q.z)),...us.slice().reverse().map(u=>T(l,P(u/L),hEnd(u)))].filter((q,i,arr)=>i===0||Math.hypot(q.X-arr[i-1].X,q.Y-arr[i-1].Y,q.Z-arr[i-1].Z)>1e-4);
       const G=wGeo(w),n0=T(l,{x:G.n.x,y:G.n.y},0),o0=T(l,{x:0,y:0},0),want={X:n0.X-o0.X,Y:n0.Y-o0.Y,Z:0};
       const poly=orient(pts,want);
       const opx=real.filter(x=>x.t*L>=a-1e-6&&x.t*L<=b+1e-6).map(x=>{
@@ -4250,6 +4252,9 @@ function exportGbxml(opts){
         return {pts:pq,kind,wt:wtype(x.o),w:x.o.ow,h,sill:zb-z0,off:(rq.o.X-srf.o.X)*ux+(rq.o.Y-srf.o.Y)*uy,name:`${x.o.type} ${x.o.alt||''} ${x.o.ow}×${h}`.trim()};
       });
       const conName=wallNb(w)&&!nbOf(a,b)?'Tetőfelépítmény – homlokfal':wallTypeName(w); // térdfalból kivágott kutyaól-homlokfal: saját név (külső fal)
+      if(dzz>0.02&&!sg.r2){const lo=orient([T(l,P(a/L),z0),T(l,P(b/L),z0),T(l,P(b/L),zB),T(l,P(a/L),zB)],want),nb0=wallNb(w);
+        if(nb0==='unheated')addSurf('InteriorWall',wallTypeName(w)+' (fűtetlen tér felé)',lo,[{r:r.id},{r:vSp('u','Szomszéd fűtetlen tér – nincs felmérve','Unconditioned')}],[]);
+        else if(nb0==='heated'&&dry)addSurf('InteriorWall',wallTypeName(w)+' (fűtött szomszéd felé)',lo,[{r:r.id},{r:vSp('h','Szomszéd fűtött tér – nincs felmérve')}],[]);}
       if(sg.r2){if(dry||S.b.expInt!==false||heatMix(r,sg.r2))addSurf('InteriorWall',conName,poly,[{r:r.id},{r:sg.r2}],opx);} // belső falak: az Épület fül kapcsolójával kihagyhatók
       else if(nbOf(a,b)==='heated'){if(dry)addSurf('InteriorWall',conName+' (fűtött szomszéd felé)',poly,[{r:r.id},{r:vSp('h','Szomszéd fűtött tér – nincs felmérve')}],opx);} // fűtött–fűtött: hőveszteség nincs, a gbXML-be nem kerül
       else if(nbOf(a,b)==='unheated')addSurf('InteriorWall',conName+' (fűtetlen tér felé)',poly,[{r:r.id},{r:vSp('u','Szomszéd fűtetlen tér – nincs felmérve','Unconditioned')}],opx);
