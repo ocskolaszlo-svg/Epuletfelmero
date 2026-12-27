@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v85</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v86</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -3163,7 +3163,7 @@ function render(targetSvg=svg,isPrint=false){
   // Draft & CAD guides
   if(!isPrint){
     const gD=el('g',{},targetSvg);
-    if((tool==='rect'||tool==='wall')&&$('#chkCad').checked){
+    if((tool==='rect'||tool==='wall'||tool==='ruler')&&$('#chkCad').checked){
       // fogópontok folyamatosan: belső sarkok (tele), falak külső sarkai (üres)
       const sz=px*3.2;
       S.walls.forEach(w=>{
@@ -3171,7 +3171,7 @@ function render(targetSvg=svg,isPrint=false){
         const o=offPts(w,thOf);[o[0],o[o.length-1]].forEach(p=>el('rect',{x:p.x-sz,y:p.y-sz,width:sz*2,height:sz*2,fill:'none',stroke:'#22c55eaa','stroke-width':px},gD));
       });
     }
-    if(hoverPt&&(tool==='rect'||tool==='wall')&&!drag){
+    if(hoverPt&&(tool==='rect'||tool==='wall'||(tool==='ruler'&&!(ruler&&ruler.b&&!drag)))&&(!drag||drag.kind==='ruler')){
       const hp=hoverPt,cs=px*9;
       el('line',{x1:hp.x-cs,y1:hp.y,x2:hp.x+cs,y2:hp.y,stroke:'#e2e8f0','stroke-width':px},gD);
       el('line',{x1:hp.x,y1:hp.y-cs,x2:hp.x,y2:hp.y+cs,stroke:'#e2e8f0','stroke-width':px},gD);
@@ -3345,7 +3345,7 @@ svg.addEventListener('pointerdown',e=>{
       (S.dims||[]).filter(d=>d.level===S.curLevel).forEach(d=>{const q=ptSegDist(raw.x,raw.y,d.a.x,d.a.y,d.b.x,d.b.y),L=Math.hypot(d.b.x-d.a.x,d.b.y-d.a.y);if(q.d<hd&&Math.min(Math.hypot(raw.x-d.a.x,raw.y-d.a.y),Math.hypot(raw.x-d.b.x,raw.y-d.b.y))>Math.min(pxx*18,L*0.3)){hd=q.d;hit=d;}});
       if(hit){selDim=hit.id;ruler=null;updRulerBar();render();return;}
       selDim=null;}
-    const p=rulerSnap(raw);if(!ruler||ruler.b)ruler={a:p,b:null,h:null};else ruler.b=p;updRulerBar();render();return;}
+    const p=rulerSnap(raw);if(!ruler||ruler.b)ruler={a:p,b:null,h:null};else ruler.b=p;hoverPt=p;drag={kind:'ruler',which:ruler.b?'b':'a'};updRulerBar();render();return;}
   if(tool==='chim'){
     const p=snapPt(raw);snapshot();
     const c={id:uid(),level:S.curLevel,x:r3(p.x),y:r3(p.y),w:0.38,h:0.38,type:(S.b.lastChim||'Kémény (használt)')};
@@ -3472,7 +3472,7 @@ window.addEventListener('pointermove',e=>{
   }
   if(!drag){
     // rajzolás közben folyamatos CAD fogópont/segédvonal (toll, egér)
-    if(tool==='ruler'&&ruler&&!ruler.b&&svg.contains(e.target)){ruler.h=rulerSnap(clientToWorld(e.clientX,e.clientY));updRulerBar();render();return;}
+    if(tool==='ruler'&&e.pointerType!=='touch'&&svg.contains(e.target)){hoverPt=rulerSnap(clientToWorld(e.clientX,e.clientY));if(ruler&&!ruler.b)ruler.h=hoverPt;updRulerBar();render();return;}
     if((tool==='rect'||tool==='wall')&&!pinch&&!palDrag&&svg.contains(e.target)){
       const raw=clientToWorld(e.clientX,e.clientY);
       hoverPt=snapPt(raw,tool==='wall'&&draft.length?draft[draft.length-1]:null);
@@ -3514,6 +3514,7 @@ window.addEventListener('pointermove',e=>{
     w.sag=r2((raw.x-mx)*nx+(raw.y-my)*ny);
     render();return;
   }
+  if(drag.kind==='ruler'){const p=rulerSnap(raw);ruler[drag.which]=p;hoverPt=p;if(drag.which==='a')ruler.h=null;updRulerBar();render();return;}
   if(drag.kind==='split'){splitDragTo(raw);return;}
   if(drag.kind==='base'){const p=snapPt(raw),c=curLvl();c.bx=r3(p.x);c.by=r3(p.y);render();return;}
   if(drag.kind==='secLine'){const l=curLvl(),v=r2(crd(raw,drag.along));if(drag.which==='A')l.section.pos=v;else l.section.hip.pos=v;render();return;}
@@ -3568,6 +3569,7 @@ window.addEventListener('pointerup',e=>{
   if(drag.kind==='rect'){
     addRectRoom(draft[0],draft[1]);
     draft=[];guides=[];
+  }else if(drag.kind==='ruler'){guides=[];render();
   }else if(drag.kind==='secLine'){save();render();panel();
   }else if(drag.kind==='base'){save();render();showHint('Bázispont áthelyezve: '+curLvl().name);
   }else if(drag.kind==='split'){
@@ -4700,7 +4702,10 @@ function rulerSnap(raw){
   const C=[];ws.forEach(w=>{C.push({x:w.x1,y:w.y1,k:'sarok'},{x:w.x2,y:w.y2,k:'sarok'});});
   (S.dims||[]).filter(d=>d.level===lid).forEach(d=>C.push({x:d.a.x,y:d.a.y,k:'segédpont'},{x:d.b.x,y:d.b.y,k:'segédpont'}));
   S.openings.forEach(o=>{const w=ws.find(x=>x.id===o.wallId);if(!w)return;opTs(o,w).forEach(t=>{const p=wPtAt(w,t),T=wTan(w,t);C.push({x:p.x-T.tx*o.ow/2,y:p.y-T.ty*o.ow/2,k:'nyílás széle'},{x:p.x+T.tx*o.ow/2,y:p.y+T.ty*o.ow/2,k:'nyílás széle'},{x:p.x,y:p.y,k:'nyílás közepe'});});});
-  let best=null,bd=px*16;C.forEach(c=>{const d=Math.hypot(c.x-raw.x,c.y-raw.y);if(d<bd){bd=d;best=c;}});if(best)return best;
+  let best=null,bd=px*16;C.forEach(c=>{const d=Math.hypot(c.x-raw.x,c.y-raw.y);if(d<bd){bd=d;best=c;}});
+  if(best&&best.k.startsWith('nyílás')){guides=[];cadPt={x:best.x,y:best.y};return best;}
+  if($('#chkCad').checked){const lp=ruler&&ruler.a&&!ruler.b?ruler.a:null,q=snapPt(raw,lp);if(cadPt||guides.length)return {x:q.x,y:q.y,k:cadPt?'fogópont':'igazítás'};}
+  if(best)return best;
   bd=px*12;ws.forEach(w=>{if(w.sag)return;const G=wGeo(w),t=((raw.x-w.x1)*G.u.x+(raw.y-w.y1)*G.u.y);if(t<0||t>G.L)return;const q={x:w.x1+G.u.x*t,y:w.y1+G.u.y*t},d=Math.hypot(q.x-raw.x,q.y-raw.y);if(d<bd){bd=d;best={...q,k:'falsík'};}});
   return best||{x:r2(raw.x),y:r2(raw.y),k:''};
 }
@@ -4710,9 +4715,9 @@ function updRulerBar(){
   const sd=selDim&&(S.dims||[]).find(d=>d.id===selDim);
   if(sd){bar.innerHTML=`<span>📌 Rögzített méret: <b>${hu(Math.hypot(sd.b.x-sd.a.x,sd.b.y-sd.a.y),2,true)} m</b></span><button class="btn dan" id="ruDel">🗑 Törlés</button><button class="btn" id="ruDesel">Mégse</button>`;bar.style.display='flex';
     $('#ruDel').onclick=()=>{snapshot();S.dims=S.dims.filter(d=>d.id!==selDim);selDim=null;save();updRulerBar();render();};$('#ruDesel').onclick=()=>{selDim=null;updRulerBar();render();};return;}
-  let t='📏 Koppints az első pontra (falsarok, falsík, nyílászáró széle és a rögzített méretek végpontja tapad) – rögzített méret törlése: koppints a vonalára';
+  let t='📏 Érintsd meg az első pontot, és csúsztasd az ujjad, amíg a zöld négyzet a kívánt sarokra (belső ▪ / külső ▫), falsíkra vagy nyílászáró szélére ugrik; elengedve rögzül – rögzített méret törlése: koppints a vonalára';
   if(a&&b){const d=Math.hypot(b.x-a.x,b.y-a.y);t=`📏 <b>${hu(d,2,true)} m</b> <span style="opacity:.7">(↔ ${hu(Math.abs(b.x-a.x),2,true)} · ↕ ${hu(Math.abs(b.y-a.y),2,true)})</span>${ruler.b?'':' – koppints a második pontra'}`;}
-  else if(a)t='📏 Koppints a második pontra';
+  else if(a)t='📏 Érintsd meg és csúsztasd a második pontot – a szaggatott vonal jelzi, ha vízszintes/függőleges vagy egy meglévő sarokkal egy vonalban van';
   bar.innerHTML=`<span>${t}</span>${ruler&&ruler.b?'<button class="btn pri" id="ruPin">📌 Rögzít a rajzon</button>':''}${nd?`<button class="btn" id="ruClr" title="A rögzített méretek törlése ezen a szinten">🗑 ${nd}</button>`:''}`;
   bar.style.display='flex';
   if($('#ruPin'))$('#ruPin').onclick=()=>{snapshot();(S.dims=S.dims||[]).push({id:uid(),level:S.curLevel,a:{x:r3(ruler.a.x),y:r3(ruler.a.y)},b:{x:r3(ruler.b.x),y:r3(ruler.b.y)}});ruler=null;save();updRulerBar();render();};
