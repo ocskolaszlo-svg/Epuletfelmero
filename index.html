@@ -216,7 +216,7 @@ body:not(.icons) .tb[data-ic=pan] .lb::before{content:'✋ '}
 <body>
 <div id="app">
   <div id="menubar">
-    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v84</small></span>
+    <span class="brand">Épületfelmérő <small id="appVer" style="font-weight:400;opacity:.55;font-size:11px">v85</small></span>
     <span class="mi" data-menu>Fájl
       <span class="drop">
         <button data-act="newDoc">Új felmérés</button>
@@ -1551,13 +1551,17 @@ function fillRoomAt(p){
     const nx=-f.u.y*cs*1.6,ny=f.u.x*cs*1.6,ex=f.u.x*cs*5,ey=f.u.y*cs*5,A2={x:A.x-ex,y:A.y-ey},B2={x:Bp.x+ex,y:Bp.y+ey};fill([{x:A2.x+nx,y:A2.y+ny},{x:B2.x+nx,y:B2.y+ny},{x:B2.x-nx,y:B2.y-ny},{x:A2.x-nx,y:A2.y-ny}]);
     bridges.push({a:A,u:f.u,th:Math.max(f.th,h.th),mat:f.mat||h.mat});
   }
+  // vonalzóval rögzített segédvonal = lezáró sík (nyitott oldal, pl. lépcsőház / bejárat felé): a vonal az új helyiség belső síkja
+  const dimL=(S.dims||[]).filter(d=>d.level===lid&&Math.hypot(d.b.x-d.a.x,d.b.y-d.a.y)>0.1).map(d=>{const L=Math.hypot(d.b.x-d.a.x,d.b.y-d.a.y),u={x:(d.b.x-d.a.x)/L,y:(d.b.y-d.a.y)/L};
+    const nx=-u.y*cs*1.6,ny=u.x*cs*1.6,ex=u.x*0.1,ey=u.y*0.1,A2={x:d.a.x-ex,y:d.a.y-ey},B2={x:d.b.x+ex,y:d.b.y+ey};fill([{x:A2.x+nx,y:A2.y+ny},{x:B2.x+nx,y:B2.y+ny},{x:B2.x-nx,y:B2.y-ny},{x:A2.x-nx,y:A2.y-ny}]);
+    return {a:d.a,u,id:d.id};});
   walls.forEach(w=>{const o=offPts(w,()=>thOf(w)),inner=w.sag?[...Array(13)].map((_,i)=>wPtAt(w,i/12)):[{x:w.x1,y:w.y1},{x:w.x2,y:w.y2}];fill([...inner,...o.slice().reverse()]);});
   // elárasztás a koppintás helyéről
   const si=Math.floor((p.x-x0)/cs),sj=Math.floor((p.y-y0)/cs);if(si<0||sj<0||si>=W||sj>=H||g[sj*W+si]){showHint('Erre a pontra nem lehet helyiséget tenni.');return;}
   const st=[sj*W+si];g[st[0]]=2;let open=false,n=0;
   while(st.length){const k=st.pop();n++;const i=k%W,j=(k-i)/W;if(i===0||j===0||i===W-1||j===H-1){open=true;break;}
     for(const q of [k-1,k+1,k-W,k+W])if(!g[q]){g[q]=2;st.push(q);}}
-  if(open){showHint('Ez a terület nincs minden oldalról falakkal körülzárva – a hiányzó oldalt rajzold meg, vagy használd a Fal / Mért sokszög eszközt.');return;}
+  if(open){showHint('Ez a terület nincs minden oldalról körülzárva. A nyitott oldalra a Vonalzóval húzz egy vonalat sarokpontról sarokpontra és rögzítsd (📌) – a Közrezárt azt a helyiség belső síkjának veszi.');return;}
   // körvonal: a kitöltött tartomány határcellái → Moore-féle kontúrkövetés
   let s0=-1;for(let k=0;k<g.length;k++)if(g[k]===2){s0=k;break;}
   const D=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]],inR=(i,j)=>i>=0&&j>=0&&i<W&&j<H&&g[j*W+i]===2;
@@ -1570,26 +1574,39 @@ function fillRoomAt(p){
   // egyszerűsítés (Douglas–Peucker, zárt görbe)
   const dp=(P,eps)=>{if(P.length<3)return P;let mi=0,md=0;const a=P[0],b=P[P.length-1];for(let i=1;i<P.length-1;i++){const d=ptSegDist(P[i].x,P[i].y,a.x,a.y,b.x,b.y).d;if(d>md){md=d;mi=i;}}return md>eps?[...dp(P.slice(0,mi+1),eps).slice(0,-1),...dp(P.slice(mi),eps)]:[a,b];};
   let far=0,fd=0;pts.forEach((q,i)=>{const d=Math.hypot(q.x-pts[0].x,q.y-pts[0].y);if(d>fd){fd=d;far=i;}});
-  let S2=[...dp(pts.slice(0,far+1),0.05).slice(0,-1),...dp([...pts.slice(far),pts[0]],0.05).slice(0,-1)];
+  let S2=[...dp(pts.slice(0,far+1),0.03).slice(0,-1),...dp([...pts.slice(far),pts[0]],0.03).slice(0,-1)];
   // élek ráhúzása a szomszéd falak síkjára (pontos koordináták + falvastagság)
   const faces=walls.filter(w=>!w.sag).map(w=>{const o=offPts(w,()=>thOf(w)),a=o[0],b=o[o.length-1],L=Math.hypot(b.x-a.x,b.y-a.y)||1;return {a,u:{x:(b.x-a.x)/L,y:(b.y-a.y)/L},th:thOf(w),mat:w.mat||''};});
   // a homlokzati lezárás síkja a külső sík: az új helyiség belső síkja ettől a falvastagsággal beljebb van
   bridges.forEach(br=>{const sg=((p.x-br.a.x)*-br.u.y+(p.y-br.a.y)*br.u.x)>0?1:-1;faces.push({a:{x:br.a.x-br.u.y*br.th*sg,y:br.a.y+br.u.x*br.th*sg},u:br.u,th:br.th,mat:br.mat,bridge:true,o:br.a});});
+  dimL.forEach(d=>faces.push({a:d.a,u:d.u,th:S.b.defTh||0.12,mat:'',dim:d.id,o:d.a}));
   let E=S2.map((a,i)=>{const b=S2[(i+1)%S2.length],L=Math.hypot(b.x-a.x,b.y-a.y)||1,u={x:(b.x-a.x)/L,y:(b.y-a.y)/L},m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
-    let best=null,bd=0.07;faces.forEach(f=>{if(Math.abs(u.x*f.u.y-u.y*f.u.x)>0.06)return;const r0=f.bridge?f.o:f.a,d=Math.abs((m.x-r0.x)*f.u.y-(m.y-r0.y)*f.u.x)-(f.bridge?0.05:0);if(d<bd){bd=d;best=f;}});
-    return best?{p:best.a,u:best.u,th:best.th,mat:best.mat,L,bridge:!!best.bridge,snap:true}:{p:a,u,th:S.b.defTh||0.12,mat:'',L};});
+    let best=null,bd=0.07;const at=Math.max(0.06,0.05/L);faces.forEach(f=>{if(Math.abs(u.x*f.u.y-u.y*f.u.x)>at)return;const r0=f.bridge?f.o:f.a,d=Math.abs((m.x-r0.x)*f.u.y-(m.y-r0.y)*f.u.x)-(f.bridge?0.05:0);if(d<bd){bd=d;best=f;}});
+    return best?{p:best.a,u:best.u,th:best.th,mat:best.mat,L,bridge:!!best.bridge,dim:best.dim,snap:true}:{p:a,u,th:S.b.defTh||0.12,mat:'',L};});
   E=E.filter(e=>e.snap||e.L>=0.3); // a sarkok kerekítéséből maradt rövid, illesztetlen élek elhagyása – a szomszéd élek metszéspontja adja a sarkot
   // azonos egyenesre eső szomszédos élek összevonása
   const merged=[];E.forEach(e=>{const l=merged[merged.length-1];if(l&&Math.abs(l.u.x*e.u.y-l.u.y*e.u.x)<0.02&&Math.abs((e.p.x-l.p.x)*l.u.y-(e.p.y-l.p.y)*l.u.x)<0.01){if(e.th>l.th)l.th=e.th;return;}merged.push(e);});
   if(merged.length>2){const f=merged[0],l=merged[merged.length-1];if(Math.abs(l.u.x*f.u.y-l.u.y*f.u.x)<0.02&&Math.abs((f.p.x-l.p.x)*l.u.y-(f.p.y-l.p.y)*l.u.x)<0.01)merged.pop();}
+  // két párhuzamos, de eltolt szomszéd él között (elveszett rövid lépcső) merőleges összekötő él
+  for(let i=0;i<merged.length;i++){const a=merged[i],b=merged[(i+1)%merged.length];
+    if(Math.abs(a.u.x*b.u.y-a.u.y*b.u.x)<0.02&&a.u.x*b.u.x+a.u.y*b.u.y>0&&Math.abs((b.p.x-a.p.x)*a.u.y-(b.p.y-a.p.y)*a.u.x)>=0.01){
+      const n={x:-a.u.y,y:a.u.x},sg=((b.p.x-a.p.x)*n.x+(b.p.y-a.p.y)*n.y)>0?1:-1;
+      // a lépcső helye: a kontúr azon pontja, ahol a két él síkja közötti átmenet van (a két sík közé eső kontúrpontok átlaga a futásirány mentén)
+      const dA=c=>Math.abs((c.x-a.p.x)*a.u.y-(c.y-a.p.y)*a.u.x),dB=c=>Math.abs((c.x-b.p.x)*b.u.y-(c.y-b.p.y)*b.u.x);
+      const mid=pts.filter(c=>dA(c)>0.03&&dB(c)>0.03&&dA(c)+dB(c)<Math.abs((b.p.x-a.p.x)*a.u.y-(b.p.y-a.p.y)*a.u.x)+0.06);
+      if(!mid.length)continue;const c0={x:mid.reduce((m,c)=>m+c.x,0)/mid.length,y:mid.reduce((m,c)=>m+c.y,0)/mid.length};
+      merged.splice(i+1,0,{p:c0,u:{x:n.x*sg,y:n.y*sg},th:Math.min(a.th,b.th),mat:a.mat||b.mat,L:0.1});i++;}}
   if(merged.length<3){showHint('Nem sikerült a körvonalat meghatározni.');return;}
   const V=merged.map((e,i)=>{const pv=merged[(i-1+merged.length)%merged.length],X=lineInter(pv.p,pv.u,e.p,e.u);return X?{x:r3(X.x),y:r3(X.y)}:{x:r3(e.p.x),y:r3(e.p.y)};});
   snapshot();
   const rid=newRoom();
   V.forEach((a,i)=>{const b=V[(i+1)%V.length],e=merged[i];if(Math.hypot(b.x-a.x,b.y-a.y)>0.03)S.walls.push({id:uid(),roomId:rid,x1:a.x,y1:a.y,x2:b.x,y2:b.y,th:e.th,mat:e.mat,eps:0,sag:0});});
-  selRoom=rid;selWalls.clear();selOp=null;save();render();panel();
+  const usedD=new Set(merged.filter(e=>e.dim).map(e=>e.dim));if(usedD.size){S.dims=S.dims.filter(d=>!usedD.has(d.id));if(usedD.has(selDim))selDim=null;}
+  selRoom=rid;selWalls.clear();selOp=null;
+  if(usedD.size){const nw=S.walls.filter(w=>w.roomId===rid);merged.forEach((e,i)=>{if(e.dim){const w=nw.find(w=>Math.hypot(w.x1-V[i].x,w.y1-V[i].y)<0.005);if(w)selWalls.add(w.id);}});}
+  save();render();panel();if(usedD.size)updRulerBar();
   const nb=merged.filter(e=>e.bridge).length;
-  showHint(`Új helyiség a közrezárt területből: ${hu(roomArea(S.rooms.find(r=>r.id===rid)),2,true)} m² – falvastagság a szomszéd falakból${nb?'; a homlokzati falat a szomszéd homlokzat síkjában zártam le – ellenőrizd':''}.`);
+  showHint(`Új helyiség a közrezárt területből: ${hu(roomArea(S.rooms.find(r=>r.id===rid)),2,true)} m² – falvastagság a szomszéd falakból${nb?'; a homlokzati falat a szomszéd homlokzat síkjában zártam le – ellenőrizd':''}${usedD.size?'; a vonalzó-vonalból lett fal ki van jelölve – add meg a vastagságát és a túloldalt':''}.`);
 }
 
 /* ===== Fal kettévágása: fogópont a falon, tapadás a csatlakozó falakhoz, pontos érték DISTO-val ===== */
